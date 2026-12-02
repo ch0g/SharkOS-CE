@@ -279,7 +279,10 @@ class VehicleRepository(
                         } else {
                             raw0
                         }
-                        val r = Reading(sig.key, raw, raw * sig.scale + sig.offset, "$label.$m", null)
+                        // 8191 is the engine-speed unavailable sentinel observed in EV mode on
+                        // a Shark 6 head unit. Keep it for diagnostics, but never display it as RPM.
+                        val value = if (sig.key == "engine.rpm" && raw == 8191.0) 0.0 else raw * sig.scale + sig.offset
+                        val r = Reading(sig.key, raw, value, "$label.$m", null)
                         if (preferNonZero && raw <= 0.0) {
                             if (fallbackZero == null) fallbackZero = r
                             continue

@@ -175,8 +175,8 @@ private fun VehicleTab() {
                 DetailRow("12V Auxiliary Battery", car.n("battery.voltage").fmt(1, " V"))
                 DetailRow("HV Battery Health", car.n("vehicle.batteryHealth").fmt(0, "%"))
                 DetailRow("SOC Hold Target", car.n("energy.socTarget").fmt(0, "%"))
-                DetailRow("Power source", car.readable("vehicle.powerMode"))
-                DetailRow("Drive mode", car.readable("drive.roadMode"))
+                DetailRow("Power source", car.label("vehicle.powerMode") ?: "—")
+                DetailRow("Drive mode", car.readable("drive.mode"))
                 DetailRow("Avg fuel (50 km)", car.n("vehicle.fuelAvg").fmt(1, " L/100 km"))
                 DetailRow(
                     "50 km Energy Breakdown",

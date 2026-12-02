@@ -277,26 +277,18 @@
       ]
     },
     "drive.mode": {
-      "_note": "setting.getDriveMode: 0 Eco, 1 Normal, 2 Sport (1 read in Normal). READ ONLY: this firmware has no setDriveMode (checked 14 Nov), so the write entry never works and the app only shows it.",
+      "_note": "Observed on a Shark 6 head unit: energy.getOperationMode follows Eco (1), Normal (3), Sport (2). Read-only; the upstream setting.getDriveMode uses different codes.",
       "read": [
         {
-          "caradapter": "setting",
+          "bydauto": "energy.BYDAutoEnergyDevice",
           "methods": [
-            "getDriveMode"
-          ]
-        }
-      ],
-      "write": [
-        {
-          "caradapter": "setting",
-          "methods": [
-            "setDriveMode"
+            "getOperationMode"
           ]
         }
       ],
       "labels": {
-        "Eco": 0,
-        "Normal": 1,
+        "Eco": 1,
+        "Normal": 3,
         "Sport": 2
       }
     },
@@ -1090,7 +1082,7 @@
       }
     },
     "climate.dualSync": {
-      "_note": "Hardware Dual/Sync mode on HVAC module (1 = Sync/Single, 2 = Dual).",
+      "_note": "Verified on a Shark 6 by ch0g: READ caradapter.hvac.getAcTemperatureControlMode 1 = SYNC, 2 = Dual. WRITE BYDAutoAcDevice.setAcTemperatureControlMode(0,0) = SYNC, (0,1) = Dual. Read-back confirmed both states.",
       "read": [
         {
           "caradapter": "hvac",
@@ -1110,7 +1102,34 @@
       "labels": {
         "on": 1,
         "off": 2
-      }
+      },
+      "writeLabels": {
+        "on": [
+          {
+            "bydauto": "ac.BYDAutoAcDevice",
+            "methods": [
+              "setAcTemperatureControlMode"
+            ],
+            "args": [
+              0,
+              0
+            ]
+          }
+        ],
+        "off": [
+          {
+            "bydauto": "ac.BYDAutoAcDevice",
+            "methods": [
+              "setAcTemperatureControlMode"
+            ],
+            "args": [
+              0,
+              1
+            ]
+          }
+        ]
+      },
+      "confirmMs": 2000
     },
     "advanced.hud": {
       "_note": "Head-Up Display (HUD) master switch (1 = on, 2 = off).",
@@ -1448,9 +1467,13 @@
           "bydauto": "ac.BYDAutoAcDevice",
           "methods": [
             "setAcWindLevel"
+          ],
+          "args": [
+            0
           ]
         }
-      ]
+      ],
+      "_note": "BYDAutoAcDevice.setAcWindLevel takes (0, level), per BYD_SHARK6_REFERENCE.md; retain the single-argument adapter fallback. Override verified working on a Shark 6 by ch0g."
     },
     "climate.auto": {
       "read": [
@@ -2116,16 +2139,14 @@
     "vehicle.powerMode": {
       "read": [
         {
-          "bydauto": "energy.BYDAutoEnergyDevice",
+          "caradapter": "body",
           "methods": [
             "getOperationMode"
           ]
         }
       ],
-      "labels": {
-        "EV priority": 1,
-        "Hybrid": 2
-      }
+      "labels": {},
+      "_note": "Candidate getter only: body.getOperationMode must be checked against EV/HEV selector. No confirmed labels on this car; do not interpret drive mode as EV/HEV."
     },
     "tyre.fl": {
       "read": [

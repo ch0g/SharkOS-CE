@@ -156,13 +156,13 @@ private val DOORS = listOf(
 
 private fun Car.openDoors(): List<String> = DOORS.filter { label(it.first) == "open" }.map { it.second }
 
-/** Short drive-energy mode for the badge: EV / HEV, or the raw code until it's known. */
-private fun Car.modeBadge(): String? = when (val l = label("vehicle.powerMode")) {
+/** Short drive-energy mode for the badge: only show a confirmed EV / HEV label. */
+private fun Car.modeBadge(): String? = when (label("vehicle.powerMode")) {
     // An unknown code ("Mode 3") isn't useful to the driver and isn't in the design: show nothing until it's known.
     null -> null
     "EV priority", "EV" -> "EV"
     "Hybrid", "HEV" -> "HEV"
-    else -> l
+    else -> null
 }
 
 private fun minutesText(min: Int): String = when {
@@ -298,8 +298,8 @@ internal fun DrivingCard(car: Car, speed: Double?, modifier: Modifier = Modifier
         CarImage(Modifier.fillMaxWidth().height(180.dp), CarView.REAR)
         Hairline()
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            LabelValue("Drive mode", car.readable("drive.roadMode"), Modifier.weight(1f))
-            LabelValue("Power", car.readable("vehicle.powerMode"), Modifier.weight(1f))
+            LabelValue("Drive mode", car.readable("drive.mode"), Modifier.weight(1f))
+            LabelValue("Power", car.modeBadge() ?: "—", Modifier.weight(1f))
             LabelValue("Gear", car.label("vehicle.gear") ?: "—", Modifier.weight(1f))
             LabelValue("Hill Descent", if (car.available("drive.hillDescent")) (if (car.on("drive.hillDescent")) "On" else "Off") else "—", Modifier.weight(1f))
         }
