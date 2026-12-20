@@ -35,6 +35,7 @@ import com.sharkhome.launcher.car.TestLabBridge
 import com.sharkhome.launcher.container
 import com.sharkhome.launcher.ui.C
 import com.sharkhome.launcher.ui.LocalAccent
+import com.sharkhome.launcher.ui.contrastOn
 import com.sharkhome.launcher.ui.components.BtnStyle
 import com.sharkhome.launcher.ui.components.DButton
 import com.sharkhome.launcher.ui.components.DCard
@@ -579,7 +580,7 @@ private fun TestMarkChip(label: String, selected: Boolean, activeColor: Color, o
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        T(label, 14, if (selected) FontWeight.SemiBold else FontWeight.Medium, if (selected) Color.White else C.InkSecondary)
+        T(label, 14, if (selected) FontWeight.SemiBold else FontWeight.Medium, if (selected) contrastOn(activeColor) else C.InkSecondary)
     }
 }
 
@@ -593,6 +594,6 @@ private fun TestMarkSquare(symbol: String, selected: Boolean, activeColor: Color
             .clickable { onClick() },
         contentAlignment = Alignment.Center,
     ) {
-        T(symbol, 18, FontWeight.SemiBold, if (selected) Color.White else C.InkSecondary)
+        T(symbol, 18, FontWeight.SemiBold, if (selected) contrastOn(activeColor) else C.InkSecondary)
     }
 }

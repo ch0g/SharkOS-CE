@@ -93,7 +93,7 @@ fun Tile(
     onClick: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    // Dark theme: "on" is the accent fill (white label), off is a dark button.
+    // Dark theme: "on" is the accent fill (contrasting label), off is a dark button.
     val onFill = if (C.P.dark) LocalAccent.current else C.SurfaceRaised
     val offFill = if (C.P.dark) C.P.btnLightest else C.SurfacePanel
     Column(
@@ -124,7 +124,7 @@ fun Segmented(
     activeColor: ((Int) -> Color)? = null,
     activeText: ((Int) -> Color)? = null,
 ) {
-    // The selected option is the accent colour with a white label, so it reads at a glance in both themes (owner, 20 Nov 2026).
+    // The selected option is the accent colour with a contrasting label, so it reads at a glance in both themes (owner, 20 Nov 2026).
     val accent = LocalAccent.current
     Row(modifier.clip(Shape10).background(if (C.P.dark) C.P.btnLightest else C.SurfacePanel).border(1.dp, C.Line, Shape10)) {
         options.forEachIndexed { i, o ->
@@ -136,7 +136,7 @@ fun Segmented(
                     .clickable { onSelect(i) },
                 contentAlignment = Alignment.Center,
             ) {
-                Txt(o, 18, if (sel) FontWeight.Medium else FontWeight.Normal, if (sel) activeText?.invoke(i) ?: Color.White else C.Text3)
+                Txt(o, 18, if (sel) FontWeight.Medium else FontWeight.Normal, if (sel) activeText?.invoke(i) ?: C.OnAccent else C.Text3)
             }
         }
     }

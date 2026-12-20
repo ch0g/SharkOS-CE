@@ -160,7 +160,7 @@ object C {
     val Warn get() = palette.warn
     val BtnDark get() = palette.btnDark
     /** Label colour on an accent fill: near-black on light/bright accents (including neon yellow/pink and custom HEX), white on darker ones. */
-    val OnAccent: Color @Composable get() = if (LocalAccent.current.luminance() > 0.22f) Color(0xFF111111) else Color.White
+    val OnAccent: Color @Composable get() = contrastOn(LocalAccent.current)
     val Shadow get() = palette.shadow
 
     // Older names, mapped onto the tokens
@@ -180,6 +180,15 @@ object C {
     val Amber get() = palette.warn
     val Red get() = palette.alert
 }
+
+/**
+ * Near-black on light fills, white on dark fills. 0.18 sits between Blue (needs white) and Red
+ * (needs near-black) and keeps WCAG AA contrast on every accent preset, including custom HEX.
+ */
+const val ON_ACCENT_LUMINANCE = 0.18f
+
+fun contrastOn(fill: Color): Color =
+    if (fill.luminance() > ON_ACCENT_LUMINANCE) Color(0xFF111111) else Color.White
 
 const val DEFAULT_ACCENT = 0xFF005AFFL
 

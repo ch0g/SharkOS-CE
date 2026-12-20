@@ -371,7 +371,7 @@ private fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
         Modifier.height(40.dp).clip(Shape10).background(if (on) LocalAccent.current else C.Card2)
             .border(1.dp, C.Line, Shape10).clickable(onClick = onClick).padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
-    ) { Txt(label, 15) }
+    ) { Txt(label, 15, color = if (on) C.OnAccent else C.Text) }
 }
 
 @Composable
@@ -380,7 +380,7 @@ private fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
         // Two lines allowed, so a long label wraps instead of being cut off with "…".
         Txt(label, 16, modifier = Modifier.weight(1f).padding(end = 12.dp), maxLines = 2)
         Box(Modifier.width(44.dp).height(24.dp).clip(Shape10).background(if (on) LocalAccent.current else C.Raised), contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
-            Box(Modifier.padding(3.dp).width(18.dp).height(18.dp).clip(Shape10).background(Color.White))
+            Box(Modifier.padding(3.dp).width(18.dp).height(18.dp).clip(Shape10).background(if (on) C.OnAccent else Color.White))
         }
     }
 }

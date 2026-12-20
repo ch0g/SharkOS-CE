@@ -75,7 +75,7 @@ private fun openSettings(ctx: Context, vararg actions: String) {
 @Composable
 private fun PanelTile(icon: Ic, label: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val accent = LocalAccent.current
-    val fg = if (on) Color.White else C.Ink
+    val fg = if (on) C.OnAccent else C.Ink
     Column(
         modifier.height(104.dp).clip(Radius4)
             .background(if (on) accent else C.SurfaceCard)
