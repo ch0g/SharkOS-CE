@@ -159,8 +159,14 @@ object C {
     val Alert get() = palette.alert
     val Warn get() = palette.warn
     val BtnDark get() = palette.btnDark
+    /**
+     * Near-black on bright fills, white on darker ones. Threshold 0.19 is the luminance where
+     * contrast against white and against #111111 is equal, so every preset (including Red #E5484D)
+     * and custom HEX colours pick the stronger of the two.
+     */
+    fun onFill(fill: Color): Color = if (fill.luminance() > 0.19f) Color(0xFF111111) else Color.White
     /** Label colour on an accent fill: near-black on light/bright accents (including neon yellow/pink and custom HEX), white on darker ones. */
-    val OnAccent: Color @Composable get() = if (LocalAccent.current.luminance() > 0.22f) Color(0xFF111111) else Color.White
+    val OnAccent: Color @Composable get() = onFill(LocalAccent.current)
     val Shadow get() = palette.shadow
 
     // Older names, mapped onto the tokens

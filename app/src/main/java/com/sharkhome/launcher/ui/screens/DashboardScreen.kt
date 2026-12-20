@@ -1179,7 +1179,7 @@ internal fun ClimateCard(
 /** One climate switch on the home card, drawn like the seat buttons beside it. */
 @Composable
 private fun ClimateTile(t: TileSpec, modifier: Modifier) {
-    val fg = if (t.on) Color.White else C.InkSecondary
+    val fg = if (t.on) C.OnAccent else C.InkSecondary
     Column(
         modifier
             .fillMaxHeight()
