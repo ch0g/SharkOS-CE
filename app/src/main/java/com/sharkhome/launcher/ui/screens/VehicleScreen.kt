@@ -11,6 +11,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -364,16 +366,8 @@ private fun DisplayTab() {
             val modes = listOf("auto", "light", "dark", "shark")
             Segmented(listOf("Auto", "Light", "Dark", "Shark blue"), modes.indexOf(p.themeMode).coerceAtLeast(0), { p.themeMode = modes[it] }, Modifier.width(620.dp))
         }
-        SettingRow("Accent colour", "Used for anything switched on") {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                AccentChoices.forEach { (argb, name) ->
-                    Box(
-                        Modifier.size(48.dp).clip(CircleShape).background(Color(argb))
-                            .border(3.dp, if (p.accent == argb) C.Text else Color.Transparent, CircleShape)
-                            .clickable { p.accent = argb },
-                    )
-                }
-            }
+        SettingRow("Accent colour", "Used for anything switched on. Pick a swatch or enter any #RRGGBB colour.") {
+            AccentColourPicker(p.accent) { p.accent = it }
         }
         SettingRow("Car colour", (com.sharkhome.launcher.ui.components.CarPaints.firstOrNull { it.id == p.carColor } ?: com.sharkhome.launcher.ui.components.CarPaints[0]).let { "${it.name} · ${it.market}" } + ". Recolours the pictures of your car; a close preview of BYD's paints.") {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -454,6 +448,68 @@ private fun SettingRow(title: String, subtitle: String, control: @Composable () 
             Txt(subtitle, 14, color = C.Text2, maxLines = 2)
         }
         control()
+    }
+}
+
+/** Parse `#RRGGBB` or `RRGGBB` into a 24-bit RGB int, or null if the text is not a valid colour. */
+private fun parseHexRgb(raw: String): Int? {
+    val hex = raw.trim().removePrefix("#")
+    if (hex.length != 6 || hex.any { it !in '0'..'9' && it !in 'a'..'f' && it !in 'A'..'F' }) return null
+    return hex.toInt(16)
+}
+
+private fun formatAccentHex(argb: Long): String = "#%06X".format(argb and 0xFFFFFFL)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AccentColourPicker(accent: Long, onAccent: (Long) -> Unit) {
+    var hexInput by rememberSaveable { mutableStateOf(formatAccentHex(accent)) }
+    LaunchedEffect(accent) { hexInput = formatAccentHex(accent) }
+    val previewRgb = parseHexRgb(hexInput)
+    val previewArgb = previewRgb?.let { 0xFF000000L or it.toLong() }
+    val customSelected = AccentChoices.none { it.first == accent }
+    Column(Modifier.width(520.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.End) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            AccentChoices.forEach { (argb, _) ->
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape).background(Color(argb))
+                        .border(3.dp, if (accent == argb) C.Text else Color.Transparent, CircleShape)
+                        .clickable { onAccent(argb) },
+                )
+            }
+            if (customSelected) {
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape).background(Color(accent))
+                        .border(3.dp, C.Text, CircleShape),
+                )
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(
+                Modifier.size(52.dp).clip(CircleShape)
+                    .background(Color(previewArgb ?: accent))
+                    .border(3.dp, if (previewArgb != null) C.Text else C.Line, CircleShape),
+            )
+            TextBox(hexInput, { hexInput = it }, Modifier.width(180.dp))
+            DButton(
+                text = "Apply",
+                onClick = {
+                    val rgb = parseHexRgb(hexInput) ?: return@DButton
+                    val next = 0xFF000000L or rgb.toLong()
+                    hexInput = formatAccentHex(next)
+                    onAccent(next)
+                },
+                style = if (previewRgb != null) BtnStyle.Primary else BtnStyle.Lightest,
+                height = 52.dp,
+                textSize = 16,
+            )
+        }
+        if (hexInput.isNotBlank() && previewRgb == null) {
+            Txt("Enter a colour as #RRGGBB", 13, color = C.Alert)
+        }
     }
 }
 

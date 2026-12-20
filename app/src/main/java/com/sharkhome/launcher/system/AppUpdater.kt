@@ -549,7 +549,7 @@ class AppUpdater(
 
     companion object {
         private const val TAG = "SharkUpdater"
-        const val DEFAULT_REPO = "xopticghostx/SharkOS-CE"
+        const val DEFAULT_REPO = "ch0g/SharkOS-CE"
         const val HELPER_PKG = com.sharkhome.launcher.StartupService.HELPER_PKG
 
         fun normalizeRepo(raw: String): String? {
