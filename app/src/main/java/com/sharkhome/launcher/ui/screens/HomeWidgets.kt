@@ -1257,8 +1257,8 @@ internal fun WidgetOptions(
                                     .clickable { onChange(spec.copy(param = g.id)) }.padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
                             ) {
-                                T(g.label, 18, FontWeight.Medium, if (sel) Color.White else C.Ink)
-                                T("${g.read(car, motion).fmt(g.decimals)} ${g.unit}", 15, color = if (sel) Color.White else C.InkMuted)
+                                T(g.label, 18, FontWeight.Medium, if (sel) C.OnAccent else C.Ink)
+                                T("${g.read(car, motion).fmt(g.decimals)} ${g.unit}", 15, color = if (sel) C.OnAccent else C.InkMuted)
                             }
                         }
                         repeat(4 - row.size) { Box(Modifier.weight(1f)) }

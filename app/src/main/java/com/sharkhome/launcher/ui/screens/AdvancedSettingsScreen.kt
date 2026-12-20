@@ -613,7 +613,11 @@ private fun QuickTogglesCard(
                             t.on -> accent
                             else -> C.Line
                         }
-                        val fg = if (t.on || t.alertWhenOff) androidx.compose.ui.graphics.Color.White else C.Ink
+                        val fg = when {
+                            t.alertWhenOff -> androidx.compose.ui.graphics.Color.White
+                            t.on -> C.OnAccent
+                            else -> C.Ink
+                        }
                         Column(
                             Modifier.weight(1f).fillMaxHeight().clip(com.sharkhome.launcher.ui.components.Radius4)
                                 .background(bg)
@@ -1166,7 +1170,7 @@ private fun SettingCard(
                         .background(bg)
                         .clickable { onClick() },
                     contentAlignment = Alignment.Center,
-                ) { Txt(label, 18, if (active) FontWeight.Medium else FontWeight.Normal, if (active) androidx.compose.ui.graphics.Color.White else C.Text3) }
+                ) { Txt(label, 18, if (active) FontWeight.Medium else FontWeight.Normal, if (active) C.OnAccent else C.Text3) }
             }
         }
         if (note != null) Txt(note, 14, color = C.Text2)
@@ -1189,7 +1193,7 @@ private fun CheckRow(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().height(48.dp).clickable { onChange(!on) }, verticalAlignment = Alignment.CenterVertically) {
         Txt(label, 17, modifier = Modifier.weight(1f))
         Box(Modifier.width(52.dp).height(28.dp).clip(Shape10).background(if (on) LocalAccent.current else C.Raised), contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
-            Box(Modifier.padding(3.dp).size(22.dp).clip(Shape10).background(androidx.compose.ui.graphics.Color.White))
+            Box(Modifier.padding(3.dp).size(22.dp).clip(Shape10).background(if (on) C.OnAccent else androidx.compose.ui.graphics.Color.White))
         }
     }
 }
@@ -1228,7 +1232,7 @@ private fun TrafficSignPanel(
                         .background(if (active) LocalAccent.current else C.P.btnLightest)
                         .clickable { onSet(master.key, opt) },
                     contentAlignment = Alignment.Center,
-                ) { Txt(opt.replaceFirstChar { it.uppercase() }, 18, if (active) FontWeight.Medium else FontWeight.Normal, if (active) androidx.compose.ui.graphics.Color.White else C.Text3) }
+                ) { Txt(opt.replaceFirstChar { it.uppercase() }, 18, if (active) FontWeight.Medium else FontWeight.Normal, if (active) C.OnAccent else C.Text3) }
             }
         }
         // The three speed-limit options; greyed while Traffic Sign Recognition itself is off.

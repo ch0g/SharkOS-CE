@@ -329,11 +329,11 @@ fun LineSegmented(
         options.forEachIndexed { i, o ->
             if (i > 0) VHairline()
             val sel = i == selected
-            // Selected = accent fill, white label (a pale grey selection was hard to see in the dark theme).
+            // Selected = accent fill with OnAccent label (a pale grey selection was hard to see in the dark theme).
             Box(
                 Modifier.weight(weights?.getOrNull(i) ?: 1f).fillMaxHeight().background(if (sel) LocalAccent.current else Color.Transparent).clickable { onSelect(i) },
                 contentAlignment = Alignment.Center,
-            ) { T(o, textSize, if (sel) FontWeight.Medium else FontWeight.Normal, if (sel) Color.White else C.InkSecondary) }
+            ) { T(o, textSize, if (sel) FontWeight.Medium else FontWeight.Normal, if (sel) C.OnAccent else C.InkSecondary) }
         }
     }
 }
@@ -356,7 +356,7 @@ fun LineToggles(
             Box(
                 Modifier.weight(1f).fillMaxHeight().background(if (on) LocalAccent.current else Color.Transparent).clickable { onToggle(i) },
                 contentAlignment = Alignment.Center,
-            ) { T(label, textSize, if (on) FontWeight.Medium else FontWeight.Normal, if (on) Color.White else C.InkSecondary, maxLines = 1) }
+            ) { T(label, textSize, if (on) FontWeight.Medium else FontWeight.Normal, if (on) C.OnAccent else C.InkSecondary, maxLines = 1) }
         }
     }
 }
@@ -377,7 +377,7 @@ fun TileRow(tiles: List<TileSpec>, modifier: Modifier = Modifier, height: Dp = 9
                 Box(Modifier.weight(1f).fillMaxHeight())
                 return@forEachIndexed
             }
-            // Dark theme: "on" is the accent fill with a white label, so it reads at a glance.
+            // Dark theme: "on" is the accent fill with an OnAccent label, so it reads at a glance.
             val onFill = if (C.P.dark) accent else C.SurfaceRaised
             val col = if (t.on) (if (C.P.dark) C.OnAccent else C.Link) else C.InkSecondary
             Column(
@@ -400,7 +400,7 @@ fun PillSwitch(on: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Mo
     Box(
         modifier.size(40.dp, 20.dp).clip(CircleShape).background(if (on) accent else C.ControlOff).clickable { onChange(!on) }.padding(2.dp),
         contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
-    ) { Box(Modifier.size(16.dp).clip(CircleShape).background(Color.White)) }
+    ) { Box(Modifier.size(16.dp).clip(CircleShape).background(if (on) C.OnAccent else Color.White)) }
 }
 
 /** Thin progress bar: line track, ink fill. */
