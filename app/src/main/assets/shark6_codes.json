@@ -1422,6 +1422,7 @@
       "scale": 1
     },
     "climate.fan": {
+      "_note": "BYDAutoAcDevice.setAcWindLevel takes (0, level). Verified on Brett's Shark 6.",
       "read": [
         {
           "caradapter": "hvac",
@@ -1448,6 +1449,9 @@
           "bydauto": "ac.BYDAutoAcDevice",
           "methods": [
             "setAcWindLevel"
+          ],
+          "args": [
+            0
           ]
         }
       ]

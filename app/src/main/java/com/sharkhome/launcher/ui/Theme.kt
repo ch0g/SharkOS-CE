@@ -159,7 +159,7 @@ object C {
     val Alert get() = palette.alert
     val Warn get() = palette.warn
     val BtnDark get() = palette.btnDark
-    /** Label colour on an accent fill: white on dark accents, near-black on light ones (Orange/Teal/Green/Violet), whichever reads better. */
+    /** Label colour on an accent fill: near-black on light/bright accents (including neon yellow/pink and custom HEX), white on darker ones. */
     val OnAccent: Color @Composable get() = if (LocalAccent.current.luminance() > 0.22f) Color(0xFF111111) else Color.White
     val Shadow get() = palette.shadow
 
@@ -192,6 +192,8 @@ val AccentChoices = listOf(
     0xFFE5484DL to "Red",
     0xFF34C759L to "Green",
     0xFFA78BFAL to "Violet",
+    0xFFFF10F0L to "Neon Pink",
+    0xFFEFFF00L to "Neon Yellow",
 )
 
 @Composable
