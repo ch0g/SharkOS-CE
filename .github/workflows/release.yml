@@ -22,18 +22,22 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Install SDK, NDK and CMake 3.22.1
         run: |
-          sdkmanager --install \
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(ls "${SDK_ROOT}"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V | tail -n 1)"
+          if [ -z "${SDKMANAGER}" ] || [ ! -x "${SDKMANAGER}" ]; then
+            echo "Failed to find sdkmanager under ${SDK_ROOT}/cmdline-tools/*/bin/sdkmanager"
+            exit 1
+          fi
+          yes | "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" --licenses >/dev/null || true
+          "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" --install \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0" \
             "cmake;3.22.1" \
             "ndk;27.0.12077973"
-          echo "sdk.dir=${ANDROID_HOME}" > local.properties
+          echo "sdk.dir=${SDK_ROOT}" > local.properties
 
       - name: Run unit tests
         run: ./gradlew :app:testDebugUnitTest --stacktrace
