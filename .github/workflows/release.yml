@@ -39,6 +39,9 @@ jobs:
             "ndk;27.0.12077973"
           echo "sdk.dir=${SDK_ROOT}" > local.properties
 
+      - name: Make Gradle wrapper executable
+        run: chmod +x gradlew
+
       - name: Run unit tests
         run: ./gradlew :app:testDebugUnitTest --stacktrace
 
@@ -73,7 +76,7 @@ jobs:
             echo "Signing secrets are not all present; release builds will use the debug key."
             exit 0
           fi
-          echo "${KEYSTORE_BASE64}" | base64 --decode > "${GITHUB_WORKSPACE}/sharkos-ce-release.jks"
+          printf '%s' "${KEYSTORE_BASE64}" | tr -d '[:space:]' | base64 --decode > "${GITHUB_WORKSPACE}/sharkos-ce-release.jks"
           python3 -c 'import os; from pathlib import Path; Path("keystore.properties").write_text("storeFile=sharkos-ce-release.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n" % (os.environ["KEYSTORE_PASSWORD"], os.environ["KEY_ALIAS"], os.environ["KEY_PASSWORD"]))'
           echo "Release keystore is ready."
 
