@@ -56,8 +56,11 @@ import com.sharkhome.launcher.system.AppPermissions
 import com.sharkhome.launcher.system.AppUpdater
 import com.sharkhome.launcher.system.LocalAdb
 import kotlinx.coroutines.launch
+import com.sharkhome.launcher.ui.ACCENT_SWATCH_DP
+import com.sharkhome.launcher.ui.ACCENT_SWATCH_GAP_DP
 import com.sharkhome.launcher.ui.AccentChoices
 import com.sharkhome.launcher.ui.C
+import com.sharkhome.launcher.ui.accentPickerWidthDp
 import com.sharkhome.launcher.ui.LocalAccent
 import com.sharkhome.launcher.ui.components.BtnStyle
 import com.sharkhome.launcher.ui.components.CarView
@@ -468,21 +471,24 @@ private fun AccentColourPicker(accent: Long, onAccent: (Long) -> Unit) {
     val previewRgb = parseHexRgb(hexInput)
     val previewArgb = previewRgb?.let { 0xFF000000L or it.toLong() }
     val customSelected = AccentChoices.none { it.first == accent }
-    Column(Modifier.width(520.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.End) {
+    val swatch = ACCENT_SWATCH_DP.dp
+    val gap = ACCENT_SWATCH_GAP_DP.dp
+    // Wide enough for all presets plus the optional custom swatch on one row (see accentPickerWidthDp).
+    Column(Modifier.width(accentPickerWidthDp().dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.End) {
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(gap),
+            verticalArrangement = Arrangement.spacedBy(gap),
         ) {
             AccentChoices.forEach { (argb, _) ->
                 Box(
-                    Modifier.size(48.dp).clip(CircleShape).background(Color(argb))
+                    Modifier.size(swatch).clip(CircleShape).background(Color(argb))
                         .border(3.dp, if (accent == argb) C.Text else Color.Transparent, CircleShape)
                         .clickable { onAccent(argb) },
                 )
             }
             if (customSelected) {
                 Box(
-                    Modifier.size(48.dp).clip(CircleShape).background(Color(accent))
+                    Modifier.size(swatch).clip(CircleShape).background(Color(accent))
                         .border(3.dp, C.Text, CircleShape),
                 )
             }
