@@ -68,6 +68,7 @@ import com.sharkhome.launcher.ui.components.DButton
 import com.sharkhome.launcher.ui.components.DsIcon
 import com.sharkhome.launcher.ui.components.Hairline
 import com.sharkhome.launcher.ui.components.Ic
+import com.sharkhome.launcher.ui.components.LineSegmented
 import com.sharkhome.launcher.ui.components.ChevronButton
 import com.sharkhome.launcher.ui.components.PillSwitch
 import com.sharkhome.launcher.ui.components.Radius4
@@ -371,6 +372,28 @@ private fun DisplayTab() {
         }
         SettingRow("Accent colour", "Used for anything switched on. Pick a swatch or enter any #RRGGBB colour.") {
             AccentColourPicker(p.accent) { p.accent = it }
+        }
+        SettingRow("Seat colours", "Heat and vent on the climate card and the Climate screen. Classic is amber and blue; Cyberpunk is neon pink and neon cyan.") {
+            val modes = listOf("classic", "cyberpunk")
+            LineSegmented(
+                listOf("Classic", "Cyberpunk"),
+                modes.indexOf(p.seatColours).coerceAtLeast(0),
+                { p.seatColours = modes[it] },
+                Modifier.width(340.dp),
+                height = 52.dp,
+                textSize = 16,
+            )
+        }
+        SettingRow("Seat button style", "How a seat button looks while it is on: a solid fill, an outline, or just the icon and level dashes.") {
+            val modes = listOf("fill", "outline", "dashes")
+            LineSegmented(
+                listOf("Fill", "Outline", "Dashes"),
+                modes.indexOf(p.seatButtonStyle).coerceAtLeast(0),
+                { p.seatButtonStyle = modes[it] },
+                Modifier.width(460.dp),
+                height = 52.dp,
+                textSize = 16,
+            )
         }
         SettingRow("Car colour", (com.sharkhome.launcher.ui.components.CarPaints.firstOrNull { it.id == p.carColor } ?: com.sharkhome.launcher.ui.components.CarPaints[0]).let { "${it.name} · ${it.market}" } + ". Recolours the pictures of your car; a close preview of BYD's paints.") {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
