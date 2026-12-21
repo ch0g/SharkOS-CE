@@ -55,7 +55,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -79,6 +78,7 @@ import com.sharkhome.launcher.media.AaNavInfo
 import com.sharkhome.launcher.media.NowPlaying
 import com.sharkhome.launcher.ui.C
 import com.sharkhome.launcher.ui.LocalAccent
+import com.sharkhome.launcher.ui.SeatLook
 import com.sharkhome.launcher.ui.components.Car
 import com.sharkhome.launcher.ui.components.CarImage
 import com.sharkhome.launcher.ui.components.CarView
@@ -1258,22 +1258,27 @@ internal fun TempStepper(car: Car, who: String, modifier: Modifier, big: Boolean
 }
 
 /**
- * One seat: a heat button and a vent button that fill the height given to [modifier] (the side label sits in the corner).
- * Each tap steps off -> low -> high -> off; the dots show the level and the button fills with the accent while on.
+ * One seat: a heat button and a vent button that fill the height given to [modifier].
+ * Each tap steps off -> low -> high -> off. Colour and the on-state drawing come from Display settings
+ * ([SeatLook]), and [prefsTick] redraws both this card and the Climate screen as soon as they change.
  */
 @Composable
 internal fun SeatControl(car: Car, who: String, modifier: Modifier) {
+    prefsTick()
+    val prefs = LocalContext.current.container.prefs
+    val palette = prefs.seatColours
+    val style = prefs.seatButtonStyle
     val heat = car.label("seat.heat$who") ?: "off"
     val vent = car.label("seat.vent$who") ?: "off"
     fun next(l: String) = when (l) { "off" -> "low"; "low" -> "high"; else -> "off" }
     Column(modifier) {
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SeatButton(Ic.SeatHeat, "$who seat heating", heat, Modifier.weight(1f), who) {
+            SeatButton(Ic.SeatHeat, "$who seat heating", heat, Modifier.weight(1f), who, palette, style) {
                 val n = next(heat)
                 if (n != "off" && vent != "off") car.setLabel("seat.vent$who", "off")
                 car.setLabel("seat.heat$who", n)
             }
-            SeatButton(Ic.SeatVent, "$who seat ventilation", vent, Modifier.weight(1f), who) {
+            SeatButton(Ic.SeatVent, "$who seat ventilation", vent, Modifier.weight(1f), who, palette, style) {
                 val n = next(vent)
                 if (n != "off" && heat != "off") car.setLabel("seat.heat$who", "off")
                 car.setLabel("seat.vent$who", n)
@@ -1283,20 +1288,37 @@ internal fun SeatControl(car: Car, who: String, modifier: Modifier) {
 }
 
 @Composable
-private fun SeatButton(icon: Ic, desc: String, level: String, modifier: Modifier, who: String, onClick: () -> Unit) {
+private fun SeatButton(
+    icon: Ic,
+    desc: String,
+    level: String,
+    modifier: Modifier,
+    who: String,
+    palette: String,
+    style: String,
+    onClick: () -> Unit,
+) {
     val on = level != "off"
     val lit = when (level) { "low" -> 1; "high" -> 2; else -> 0 }
     val isHeat = icon == Ic.SeatHeat
-    // Heat lights up amber and ventilation blue, so the two read apart at a glance (they used to share the accent colour).
-    val tone = if (isHeat) C.Warn else C.Link
-    val fill = if (on) tone else C.P.btnLightest
-    val fg = if (!on) C.InkSecondary else if (tone.luminance() > 0.4f) Color(0xFF111111) else Color.White
+    val tone = SeatLook.tone(palette, isHeat)
+    val face = SeatLook.face(
+        style = style,
+        on = on,
+        tone = tone,
+        btnLightest = C.P.btnLightest,
+        line = C.Line,
+        ink = C.Ink,
+        inkMuted = C.InkMuted,
+        inkSecondary = C.InkSecondary,
+    )
     androidx.compose.foundation.layout.BoxWithConstraints(
         modifier
             .fillMaxHeight()
             .clip(Radius4)
-            .background(fill)
-            .border(1.dp, if (on) tone else C.Line, Radius4)
+            .background(face.fill)
+            .background(face.overlay)
+            .border(face.borderDp.dp, face.border, Radius4)
             .clickable(onClickLabel = desc, onClick = onClick),
     ) {
         // A short button has room for one line of text, not two: "Heat · Passenger".
@@ -1306,16 +1328,18 @@ private fun SeatButton(icon: Ic, desc: String, level: String, modifier: Modifier
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(if (short) 3.dp else 5.dp, Alignment.CenterVertically),
         ) {
-            DsIcon(icon, if (on) fg else tone, if (short) 24.dp else 28.dp)
+            DsIcon(icon, face.icon, if (short) 24.dp else 28.dp)
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                repeat(2) { i -> Box(Modifier.size(width = 14.dp, height = 3.dp).clip(Radius4).background(if (i < lit) fg else fg.copy(alpha = 0.25f))) }
+                repeat(2) { i ->
+                    Box(Modifier.size(width = 14.dp, height = 3.dp).clip(Radius4).background(if (i < lit) face.activeDash else face.idleDash))
+                }
             }
             val kind = if (isHeat) "Heat" else "Vent"
             if (short) {
-                T("$kind · $who", 13, if (on) FontWeight.Medium else FontWeight.Normal, color = fg)
+                T("$kind · $who", 13, if (on) FontWeight.Medium else FontWeight.Normal, color = face.text)
             } else {
-                T(kind, 14, if (on) FontWeight.Medium else FontWeight.Normal, color = fg)
-                T(who, 14, color = fg.copy(alpha = 0.7f))
+                T(kind, 14, if (on) FontWeight.Medium else FontWeight.Normal, color = face.text)
+                T(who, 14, color = face.text.copy(alpha = 0.7f))
             }
         }
     }

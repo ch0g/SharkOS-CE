@@ -161,11 +161,11 @@ object C {
     val BtnDark get() = palette.btnDark
     /**
      * Near-black on bright fills, white on darker ones. Threshold 0.19 is the luminance where
-     * contrast against white and against #111111 is equal, so every preset (including Red #E5484D)
-     * and custom HEX colours pick the stronger of the two.
+     * contrast against white and against #111111 is equal, so every preset (including Red #E5484D
+     * and the neon triad #E1FF00, #FF00E1, #00E1FF) and custom HEX colours pick the stronger of the two.
      */
     fun onFill(fill: Color): Color = if (fill.luminance() > 0.19f) Color(0xFF111111) else Color.White
-    /** Label colour on an accent fill: near-black on light/bright accents (including neon yellow/pink and custom HEX), white on darker ones. */
+    /** Label colour on an accent fill: near-black on light/bright accents (including neon yellow, pink, cyan and custom HEX), white on darker ones. */
     val OnAccent: Color @Composable get() = onFill(LocalAccent.current)
     val Shadow get() = palette.shadow
 
@@ -198,9 +198,26 @@ val AccentChoices = listOf(
     0xFFE5484DL to "Red",
     0xFF34C759L to "Green",
     0xFFA78BFAL to "Violet",
-    0xFFFF10F0L to "Neon Pink",
-    0xFFEFFF00L to "Neon Yellow",
+    0xFFFF00E1L to "Neon Pink",
+    0xFFE1FF00L to "Neon Yellow",
+    0xFF00E1FFL to "Neon Cyan",
 )
+
+/** Accent swatch diameter in the settings picker, in dp. */
+internal const val ACCENT_SWATCH_DP = 48
+
+/** Gap between accent swatches, in dp. */
+internal const val ACCENT_SWATCH_GAP_DP = 12
+
+/**
+ * Width of the accent picker so every preset and the optional custom swatch sit on one row.
+ * Nine 48dp swatches with 12dp gaps are 528dp, which wrapped the ninth circle when the column was 520dp.
+ * One extra gap of slack keeps the last circle from wrapping when dp rounding comes up short.
+ */
+internal fun accentPickerWidthDp(presetCount: Int = AccentChoices.size): Int {
+    val slots = presetCount + 1
+    return ACCENT_SWATCH_DP * slots + ACCENT_SWATCH_GAP_DP * (slots - 1) + ACCENT_SWATCH_GAP_DP
+}
 
 @Composable
 fun SharkTheme(accent: Color, dark: Boolean, shark: Boolean = false, content: @Composable () -> Unit) {

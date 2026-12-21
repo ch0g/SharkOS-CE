@@ -56,8 +56,11 @@ import com.sharkhome.launcher.system.AppPermissions
 import com.sharkhome.launcher.system.AppUpdater
 import com.sharkhome.launcher.system.LocalAdb
 import kotlinx.coroutines.launch
+import com.sharkhome.launcher.ui.ACCENT_SWATCH_DP
+import com.sharkhome.launcher.ui.ACCENT_SWATCH_GAP_DP
 import com.sharkhome.launcher.ui.AccentChoices
 import com.sharkhome.launcher.ui.C
+import com.sharkhome.launcher.ui.accentPickerWidthDp
 import com.sharkhome.launcher.ui.LocalAccent
 import com.sharkhome.launcher.ui.components.BtnStyle
 import com.sharkhome.launcher.ui.components.CarView
@@ -65,6 +68,7 @@ import com.sharkhome.launcher.ui.components.DButton
 import com.sharkhome.launcher.ui.components.DsIcon
 import com.sharkhome.launcher.ui.components.Hairline
 import com.sharkhome.launcher.ui.components.Ic
+import com.sharkhome.launcher.ui.components.LineSegmented
 import com.sharkhome.launcher.ui.components.ChevronButton
 import com.sharkhome.launcher.ui.components.PillSwitch
 import com.sharkhome.launcher.ui.components.Radius4
@@ -369,6 +373,28 @@ private fun DisplayTab() {
         SettingRow("Accent colour", "Used for anything switched on. Pick a swatch or enter any #RRGGBB colour.") {
             AccentColourPicker(p.accent) { p.accent = it }
         }
+        SettingRow("Seat colours", "Heat and vent on the climate card and the Climate screen. Classic is amber and blue; Cyberpunk is neon pink and neon cyan.") {
+            val modes = listOf("classic", "cyberpunk")
+            LineSegmented(
+                listOf("Classic", "Cyberpunk"),
+                modes.indexOf(p.seatColours).coerceAtLeast(0),
+                { p.seatColours = modes[it] },
+                Modifier.width(340.dp),
+                height = 52.dp,
+                textSize = 16,
+            )
+        }
+        SettingRow("Seat button style", "How a seat button looks while it is on: a solid fill, an outline, or just the icon and level dashes.") {
+            val modes = listOf("fill", "outline", "dashes")
+            LineSegmented(
+                listOf("Fill", "Outline", "Dashes"),
+                modes.indexOf(p.seatButtonStyle).coerceAtLeast(0),
+                { p.seatButtonStyle = modes[it] },
+                Modifier.width(460.dp),
+                height = 52.dp,
+                textSize = 16,
+            )
+        }
         SettingRow("Car colour", (com.sharkhome.launcher.ui.components.CarPaints.firstOrNull { it.id == p.carColor } ?: com.sharkhome.launcher.ui.components.CarPaints[0]).let { "${it.name} · ${it.market}" } + ". Recolours the pictures of your car; a close preview of BYD's paints.") {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 com.sharkhome.launcher.ui.components.CarPaints.forEach { paint ->
@@ -468,21 +494,24 @@ private fun AccentColourPicker(accent: Long, onAccent: (Long) -> Unit) {
     val previewRgb = parseHexRgb(hexInput)
     val previewArgb = previewRgb?.let { 0xFF000000L or it.toLong() }
     val customSelected = AccentChoices.none { it.first == accent }
-    Column(Modifier.width(520.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.End) {
+    val swatch = ACCENT_SWATCH_DP.dp
+    val gap = ACCENT_SWATCH_GAP_DP.dp
+    // Wide enough for all presets plus the optional custom swatch on one row (see accentPickerWidthDp).
+    Column(Modifier.width(accentPickerWidthDp().dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.End) {
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(gap),
+            verticalArrangement = Arrangement.spacedBy(gap),
         ) {
             AccentChoices.forEach { (argb, _) ->
                 Box(
-                    Modifier.size(48.dp).clip(CircleShape).background(Color(argb))
+                    Modifier.size(swatch).clip(CircleShape).background(Color(argb))
                         .border(3.dp, if (accent == argb) C.Text else Color.Transparent, CircleShape)
                         .clickable { onAccent(argb) },
                 )
             }
             if (customSelected) {
                 Box(
-                    Modifier.size(48.dp).clip(CircleShape).background(Color(accent))
+                    Modifier.size(swatch).clip(CircleShape).background(Color(accent))
                         .border(3.dp, C.Text, CircleShape),
                 )
             }

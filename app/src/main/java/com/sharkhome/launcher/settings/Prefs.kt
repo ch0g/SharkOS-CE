@@ -175,6 +175,19 @@ class Prefs(ctx: Context) : com.sharkhome.launcher.homeassistant.HaTabStorage {
         get() = sp.getLong("accent2", com.sharkhome.launcher.ui.DEFAULT_ACCENT)
         set(v) = edit { putLong("accent2", v) }
 
+    /**
+     * Seat heat and vent colours: "classic" (amber heat, blue vent) or "cyberpunk" (neon pink heat, neon cyan vent).
+     * Writes bump [changes], so the climate card and Climate screen recompose through prefsTick().
+     */
+    var seatColours: String
+        get() = com.sharkhome.launcher.ui.SeatLook.palette(sp.getString("seatColours", null))
+        set(v) = edit { putString("seatColours", com.sharkhome.launcher.ui.SeatLook.palette(v)) }
+
+    /** Seat button drawing while it is on: "fill", "outline" or "dashes". */
+    var seatButtonStyle: String
+        get() = com.sharkhome.launcher.ui.SeatLook.style(sp.getString("seatButtonStyle", null))
+        set(v) = edit { putString("seatButtonStyle", com.sharkhome.launcher.ui.SeatLook.style(v)) }
+
     var wallpaperUri: String?
         get() = sp.getString("wallpaper", null)
         set(v) = edit { putString("wallpaper", v) }
