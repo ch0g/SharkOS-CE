@@ -39,6 +39,13 @@ internal object SeatLook {
     }
 
     /**
+     * Regen colour on the car power bar. Classic stays the theme green ([C.Ok]). Cyberpunk uses
+     * neon pink, matching seat heat. Unknown or missing stored values stay classic.
+     */
+    fun regen(stored: String?): Color =
+        if (palette(stored) == CYBERPUNK) NeonHeat else C.Ok
+
+    /**
      * Colours and border width for one seat button.
      * [fill] is the solid base. [overlay] is drawn on top of it (transparent when unused), so an
      * outline button can tint [btnLightest] with a little of [tone] in either theme.

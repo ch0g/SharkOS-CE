@@ -340,11 +340,14 @@ internal fun DrivingCard(car: Car, speed: Double?, modifier: Modifier = Modifier
 
 /**
  * Power bar, made to be seen: full width, 40 px tall, springs to the reading. Drive power fills right of the zero
- * mark in the accent colour with a glow; regen fills left in green. The kW reading is big. When the car reports no
- * power value, the bar follows the accelerator pedal instead (labelled "Pedal").
+ * mark in the accent colour with a glow; regen fills left in the Seat colours palette (green on Classic, neon pink
+ * on Cyberpunk). Plugged-in charging stays green. The kW reading is big. When the car reports no power value, the
+ * bar follows the accelerator pedal instead (labelled "Pedal"). [prefsTick] redraws the bar when Seat colours change.
  */
 @Composable
 internal fun PowerBar(car: Car, modifier: Modifier = Modifier) {
+    prefsTick()
+    val palette = LocalContext.current.container.prefs.seatColours
     val kw = car.n("vehicle.powerKw")
     val pedal = car.n("pedal.accelerator")
     val usePedal = kw == null && pedal != null
@@ -368,7 +371,8 @@ internal fun PowerBar(car: Car, modifier: Modifier = Modifier) {
     )
     val accent = LocalAccent.current
     val drive = accent
-    val regen = C.Ok
+    // Charging stays green so it stays distinct from regen, including on the Cyberpunk palette.
+    val regen = if (charging) C.Ok else SeatLook.regen(palette)
     val zeroAt = (-KW_MIN / (KW_MAX - KW_MIN)).toFloat() // 0.25: a quarter of the bar is regen
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
