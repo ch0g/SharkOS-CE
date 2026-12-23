@@ -46,6 +46,16 @@ class SeatLookTest {
     }
 
     @Test
+    fun regenFollowsSeatPalette() {
+        assertEquals(C.Ok, SeatLook.regen(SeatLook.CLASSIC))
+        assertEquals(pink, SeatLook.regen(SeatLook.CYBERPUNK))
+        assertEquals(pink, SeatLook.regen("Cyberpunk"))
+        assertEquals(C.Ok, SeatLook.regen(null))
+        assertEquals(C.Ok, SeatLook.regen("nope"))
+        assertEquals(C.Ok, SeatLook.regen(""))
+    }
+
+    @Test
     fun neonHeatAndVentTakeDarkOnFill() {
         assertEquals(dark, C.onFill(pink))
         assertEquals(dark, C.onFill(cyan))
