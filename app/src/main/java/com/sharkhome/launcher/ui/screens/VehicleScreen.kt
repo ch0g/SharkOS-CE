@@ -384,7 +384,7 @@ private fun DisplayTab() {
         SettingRow("Accent colour", "Used for anything switched on. Pick a swatch or enter any #RRGGBB colour.") {
             AccentColourPicker(p.accent) { p.accent = it }
         }
-        SettingRow("Seat colours", "Heat and vent on climate, and regen on the car widget. Classic is amber, blue and green; Cyberpunk is neon pink and neon cyan.") {
+        SettingRow("Seat colours", "Heat, vent and climate buttons, and regen on the car widget. Classic is amber, blue, green and the accent; Cyberpunk is neon pink, neon cyan and neon yellow.") {
             val modes = listOf("classic", "cyberpunk")
             LineSegmented(
                 listOf("Classic", "Cyberpunk"),
@@ -395,7 +395,7 @@ private fun DisplayTab() {
                 textSize = 16,
             )
         }
-        SettingRow("Seat button style", "How a seat button looks while it is on: a solid fill, an outline, or just the icon and level dashes.") {
+        SettingRow("Seat button style", "How seat and climate buttons look while they are on: a solid fill, an outline, or just the icon.") {
             val modes = listOf("fill", "outline", "dashes")
             LineSegmented(
                 listOf("Fill", "Outline", "Dashes"),

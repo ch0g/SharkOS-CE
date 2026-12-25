@@ -177,6 +177,7 @@ class Prefs(ctx: Context) : com.sharkhome.launcher.homeassistant.HaTabStorage {
 
     /**
      * Seat heat and vent colours: "classic" (amber heat, blue vent) or "cyberpunk" (neon pink heat, neon cyan vent).
+     * Climate mode buttons (Face, Recirculate, A/C, demist, Auto, Sync) follow the same palette.
      * The car power bar uses the same palette for regen (green on classic, neon pink on cyberpunk).
      * Writes bump [changes], so climate, Climate and the power bar recompose through prefsTick().
      */
