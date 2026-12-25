@@ -358,6 +358,17 @@ private fun DisplayTab() {
                 Modifier.width(480.dp),
             )
         }
+        SettingRow("Speed position", "Where the speed sits on the car widget while driving. Left is the current layout; Right swaps it with Real range.") {
+            val modes = listOf("left", "right")
+            LineSegmented(
+                listOf("Left", "Right"),
+                modes.indexOf(p.driveSpeedPosition).coerceAtLeast(0),
+                { p.driveSpeedPosition = modes[it] },
+                Modifier.width(320.dp),
+                height = 52.dp,
+                textSize = 16,
+            )
+        }
         SettingRow("Full screen mode", "Hide BYD's bottom system bar for an edge-to-edge launcher") {
             Segmented(
                 listOf("Hidden (Full screen)", "Standard"),

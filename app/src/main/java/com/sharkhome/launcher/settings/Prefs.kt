@@ -189,6 +189,14 @@ class Prefs(ctx: Context) : com.sharkhome.launcher.homeassistant.HaTabStorage {
         get() = com.sharkhome.launcher.ui.SeatLook.style(sp.getString("seatButtonStyle", null))
         set(v) = edit { putString("seatButtonStyle", com.sharkhome.launcher.ui.SeatLook.style(v)) }
 
+    /**
+     * Where the big speed sits on the car widget while driving: "left" (the original layout) or "right".
+     * Writes bump [changes], so the driving card redraws through prefsTick().
+     */
+    var driveSpeedPosition: String
+        get() = com.sharkhome.launcher.ui.DriveSpeedLook.position(sp.getString("driveSpeedPosition", null))
+        set(v) = edit { putString("driveSpeedPosition", com.sharkhome.launcher.ui.DriveSpeedLook.position(v)) }
+
     var wallpaperUri: String?
         get() = sp.getString("wallpaper", null)
         set(v) = edit { putString("wallpaper", v) }
