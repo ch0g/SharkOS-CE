@@ -77,6 +77,7 @@ import com.sharkhome.launcher.container
 import com.sharkhome.launcher.media.AaNavInfo
 import com.sharkhome.launcher.media.NowPlaying
 import com.sharkhome.launcher.ui.C
+import com.sharkhome.launcher.ui.ClimateLook
 import com.sharkhome.launcher.ui.DriveSpeedLook
 import com.sharkhome.launcher.ui.LocalAccent
 import com.sharkhome.launcher.ui.SeatLook
@@ -1211,35 +1212,65 @@ internal fun ClimateCard(
 /** One climate switch on the home card, drawn like the seat buttons beside it. */
 @Composable
 private fun ClimateTile(t: TileSpec, modifier: Modifier) {
-    val fg = if (t.on) C.OnAccent else C.InkSecondary
+    prefsTick()
+    val prefs = LocalContext.current.container.prefs
+    val face = ClimateLook.cardFace(
+        palette = prefs.seatColours,
+        style = prefs.seatButtonStyle,
+        on = t.on,
+        label = t.label,
+        accent = LocalAccent.current,
+        btnLightest = C.P.btnLightest,
+        line = C.Line,
+        ink = C.Ink,
+        inkMuted = C.InkMuted,
+        inkSecondary = C.InkSecondary,
+    )
     Column(
         modifier
             .fillMaxHeight()
             .clip(Radius4)
-            .background(if (t.on) LocalAccent.current else C.P.btnLightest)
-            .border(1.dp, if (t.on) LocalAccent.current else C.Line, Radius4)
+            .background(face.fill)
+            .background(face.overlay)
+            .border(face.borderDp.dp, face.border, Radius4)
             .clickable(onClickLabel = t.label, onClick = t.onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
     ) {
-        DsIcon(t.icon, fg, 28.dp)
-        T(t.label, 14, if (t.on) FontWeight.Medium else FontWeight.Normal, color = fg)
+        DsIcon(t.icon, face.icon, 28.dp)
+        T(t.label, 14, if (t.on) FontWeight.Medium else FontWeight.Normal, color = face.text)
     }
 }
 
 /** Wheel heat, dual-zone Sync and Auto: the same three buttons on the home card and the Climate page. */
 @Composable
 internal fun ClimateHeaderButtons(car: Car, height: Dp, textSize: Int) {
+    prefsTick()
     val c = LocalContext.current.container
+    val palette = c.prefs.seatColours
+    val accent = LocalAccent.current
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        DButton("Wheel", { car.toggle("seat.steeringWheelHeat") }, minWidth = 70.dp, height = height, textSize = textSize, selected = car.on("seat.steeringWheelHeat"))
+        DButton(
+            "Wheel", { car.toggle("seat.steeringWheelHeat") }, minWidth = 70.dp, height = height, textSize = textSize,
+            selected = car.on("seat.steeringWheelHeat"),
+            selectedFill = ClimateLook.selectedFill(palette, "Wheel", accent),
+            selectedInk = ClimateLook.selectedInk(palette, "Wheel", accent),
+        )
         DButton("Sync", {
             val next = !c.prefs.climateSync
             c.prefs.climateSync = next
             car.setLabel("climate.dualSync", if (next) "on" else "off")
             if (next) car.n("climate.tempDriver")?.let { car.set("climate.tempPassenger", it) }
-        }, minWidth = 68.dp, height = height, textSize = textSize, selected = c.prefs.climateSync)
-        DButton("Auto", { car.toggle("climate.auto") }, minWidth = 68.dp, height = height, textSize = textSize, selected = car.climateOn("climate.auto"))
+        }, minWidth = 68.dp, height = height, textSize = textSize, selected = c.prefs.climateSync,
+            selectedFill = ClimateLook.selectedFill(palette, "Sync", accent),
+            selectedInk = ClimateLook.selectedInk(palette, "Sync", accent),
+        )
+        DButton(
+            "Auto", { car.toggle("climate.auto") }, minWidth = 68.dp, height = height, textSize = textSize,
+            selected = car.climateOn("climate.auto"),
+            selectedFill = ClimateLook.selectedFill(palette, "Auto", accent),
+            selectedInk = ClimateLook.selectedInk(palette, "Auto", accent),
+        )
     }
 }
 

@@ -51,7 +51,9 @@ import com.sharkhome.launcher.Screen
 import com.sharkhome.launcher.container
 import com.sharkhome.launcher.settings.ClimatePreset
 import com.sharkhome.launcher.ui.C
+import com.sharkhome.launcher.ui.ClimateLook
 import com.sharkhome.launcher.ui.LocalAccent
+import com.sharkhome.launcher.ui.SeatLook
 import com.sharkhome.launcher.ui.components.BtnStyle
 import com.sharkhome.launcher.ui.components.Car
 import com.sharkhome.launcher.ui.components.ChevronButton
@@ -180,6 +182,7 @@ private fun SeatCard(car: Car, who: String, modifier: Modifier) {
 /** Shared controls: power + Wheel/Sync/Auto, fan, the A/C row and airflow. */
 @Composable
 private fun CentreCard(car: Car, modifier: Modifier) {
+    prefsTick()
     val on = car.label("climate.power") != "off"
     val accent = LocalAccent.current
     DCard(modifier, spacing = 18.dp) {
@@ -198,7 +201,15 @@ private fun CentreCard(car: Car, modifier: Modifier) {
             FanBar(car.n("climate.fan")?.toInt() ?: 0, 7, { car.set("climate.fan", it.toDouble()) }, height = 64.dp)
         }
         T("Air", 16, color = C.InkSecondary)
-        TileRow(climateTiles(car), Modifier.weight(1f, fill = false).heightIn(min = 80.dp, max = 130.dp).fillMaxWidth(), height = Dp.Unspecified)
+        val climatePalette = LocalContext.current.container.prefs.seatColours
+        val climateStyle = LocalContext.current.container.prefs.seatButtonStyle
+        TileRow(
+            climateTiles(car),
+            Modifier.weight(1f, fill = false).heightIn(min = 80.dp, max = 130.dp).fillMaxWidth(),
+            height = Dp.Unspecified,
+            climatePalette = climatePalette,
+            climateStyle = climateStyle,
+        )
         T("Airflow", 16, color = C.InkSecondary)
         TileRow(
             listOf(
@@ -209,6 +220,8 @@ private fun CentreCard(car: Car, modifier: Modifier) {
             ),
             Modifier.weight(1f, fill = false).heightIn(min = 80.dp, max = 130.dp).fillMaxWidth(),
             height = Dp.Unspecified,
+            climatePalette = climatePalette,
+            climateStyle = climateStyle,
         )
         if (!on) T("Most controls start the climate when tapped, as in BYD's own app.", 14, color = accent.copy(alpha = 0.9f))
     }
@@ -329,8 +342,13 @@ internal fun ClimatePresetModal(
     onDelete: (() -> Unit)? = null,
     onClose: () -> Unit,
 ) {
+    prefsTick()
     val c = LocalContext.current.container
     val accent = LocalAccent.current
+    val climatePalette = c.prefs.seatColours
+    val cyberpunk = ClimateLook.cyberpunk(climatePalette)
+    val heatTone = SeatLook.tone(climatePalette, heat = true)
+    val ventTone = SeatLook.tone(climatePalette, heat = false)
     val (left, right) = seatSides()
     var name by remember(initial) { mutableStateOf(initial.name) }
     var power by remember(initial) { mutableStateOf(initial.power) }
@@ -456,6 +474,8 @@ internal fun ClimatePresetModal(
                         height = 50.dp,
                         textSize = 16,
                         selected = power,
+                        selectedFill = ClimateLook.selectedFill(climatePalette, "Auto", accent),
+                        selectedInk = ClimateLook.selectedInk(climatePalette, "Auto", accent),
                     )
                     DButton(
                         "Dual Sync",
@@ -467,6 +487,8 @@ internal fun ClimatePresetModal(
                         height = 50.dp,
                         textSize = 16,
                         selected = sync && power,
+                        selectedFill = ClimateLook.selectedFill(climatePalette, "Dual Sync", accent),
+                        selectedInk = ClimateLook.selectedInk(climatePalette, "Dual Sync", accent),
                     )
                     DButton(
                         "Auto",
@@ -479,6 +501,8 @@ internal fun ClimatePresetModal(
                         height = 50.dp,
                         textSize = 16,
                         selected = auto && power,
+                        selectedFill = ClimateLook.selectedFill(climatePalette, "Auto", accent),
+                        selectedInk = ClimateLook.selectedInk(climatePalette, "Auto", accent),
                     )
                     DButton(
                         "Wheel Heat",
@@ -487,6 +511,8 @@ internal fun ClimatePresetModal(
                         height = 50.dp,
                         textSize = 16,
                         selected = steeringWheelHeat,
+                        selectedFill = ClimateLook.selectedFill(climatePalette, "Wheel Heat", accent),
+                        selectedInk = ClimateLook.selectedInk(climatePalette, "Wheel Heat", accent),
                     )
                 }
             }
@@ -554,6 +580,8 @@ internal fun ClimatePresetModal(
                             if (picked != null) auto = false
                         },
                         height = 46.dp,
+                        selectedFill = ClimateLook.selectedFill(climatePalette, "Face", accent),
+                        selectedInk = ClimateLook.selectedInk(climatePalette, "Face", accent),
                     )
                 }
 
@@ -563,14 +591,24 @@ internal fun ClimatePresetModal(
                         DButton("A/C", {
                             ac = !ac
                             if (!ac) maxCool = false
-                        }, Modifier.weight(1f), height = 50.dp, textSize = 15, selected = ac)
+                        }, Modifier.weight(1f), height = 50.dp, textSize = 15, selected = ac,
+                            selectedFill = ClimateLook.selectedFill(climatePalette, "A/C", accent),
+                            selectedInk = ClimateLook.selectedInk(climatePalette, "A/C", accent))
                         DButton("Max Cool", {
                             maxCool = !maxCool
                             if (maxCool) ac = true
-                        }, Modifier.weight(1f), height = 50.dp, textSize = 15, selected = maxCool)
-                        DButton("Recirculate", { recirc = !recirc }, Modifier.weight(1f), height = 50.dp, textSize = 15, selected = recirc)
-                        DButton("Front Demist", { defrostFront = !defrostFront }, Modifier.weight(1f), height = 50.dp, textSize = 15, selected = defrostFront)
-                        DButton("Rear Demist", { defrostRear = !defrostRear }, Modifier.weight(1f), height = 50.dp, textSize = 15, selected = defrostRear)
+                        }, Modifier.weight(1f), height = 50.dp, textSize = 15, selected = maxCool,
+                            selectedFill = ClimateLook.selectedFill(climatePalette, "Max Cool", accent),
+                            selectedInk = ClimateLook.selectedInk(climatePalette, "Max Cool", accent))
+                        DButton("Recirculate", { recirc = !recirc }, Modifier.weight(1f), height = 50.dp, textSize = 15, selected = recirc,
+                            selectedFill = ClimateLook.selectedFill(climatePalette, "Recirculate", accent),
+                            selectedInk = ClimateLook.selectedInk(climatePalette, "Recirculate", accent))
+                        DButton("Front Demist", { defrostFront = !defrostFront }, Modifier.weight(1f), height = 50.dp, textSize = 15, selected = defrostFront,
+                            selectedFill = ClimateLook.selectedFill(climatePalette, "Front Demist", accent),
+                            selectedInk = ClimateLook.selectedInk(climatePalette, "Front Demist", accent))
+                        DButton("Rear Demist", { defrostRear = !defrostRear }, Modifier.weight(1f), height = 50.dp, textSize = 15, selected = defrostRear,
+                            selectedFill = ClimateLook.selectedFill(climatePalette, "Rear Demist", accent),
+                            selectedInk = ClimateLook.selectedInk(climatePalette, "Rear Demist", accent))
                     }
                 }
             } else {
@@ -586,7 +624,9 @@ internal fun ClimatePresetModal(
                         maxLines = 2,
                         modifier = Modifier.weight(1f),
                     )
-                    DButton("Rear Demist", { defrostRear = !defrostRear }, height = 46.dp, minWidth = 156.dp, textSize = 15, selected = defrostRear)
+                    DButton("Rear Demist", { defrostRear = !defrostRear }, height = 46.dp, minWidth = 156.dp, textSize = 15, selected = defrostRear,
+                        selectedFill = ClimateLook.selectedFill(climatePalette, "Rear Demist", accent),
+                        selectedInk = ClimateLook.selectedInk(climatePalette, "Rear Demist", accent))
                 }
             }
 
@@ -626,6 +666,8 @@ internal fun ClimatePresetModal(
                                 onSelect = { idx -> setHeat(seatLevels[idx].first) },
                                 modifier = Modifier.weight(1f),
                                 height = 44.dp,
+                                selectedFill = if (cyberpunk) heatTone else null,
+                                selectedInk = if (cyberpunk) C.onFill(heatTone) else null,
                             )
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -636,6 +678,8 @@ internal fun ClimatePresetModal(
                                 onSelect = { idx -> setVent(seatLevels[idx].first) },
                                 modifier = Modifier.weight(1f),
                                 height = 44.dp,
+                                selectedFill = if (cyberpunk) ventTone else null,
+                                selectedInk = if (cyberpunk) C.onFill(ventTone) else null,
                             )
                         }
                     }

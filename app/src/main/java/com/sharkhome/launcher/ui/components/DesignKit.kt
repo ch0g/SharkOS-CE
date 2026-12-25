@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.sharkhome.launcher.ui.C
+import com.sharkhome.launcher.ui.ClimateLook
 import com.sharkhome.launcher.ui.LocalAccent
 
 // ---------------------------------------------------------------- icons (traced from the design canvas SVGs)
@@ -285,14 +286,18 @@ fun DButton(
     selected: Boolean = false,
     textSize: Int = 18,
     hPad: Dp = 20.dp,
+    selectedFill: Color? = null,
+    selectedInk: Color? = null,
 ) {
     val accent = LocalAccent.current
+    val onFill = selectedFill ?: accent
+    val onInk = selectedInk ?: C.onFill(onFill)
     val (bg, fg) = when (style) {
         BtnStyle.Primary -> accent to C.OnAccent
         // In the dark theme the kit's dark button would vanish into the panel, so it is lifted instead.
         BtnStyle.Dark -> (if (C.P.dark) C.SurfaceRaised else C.BtnDark) to Color.White
         BtnStyle.Light -> C.P.btnLight to C.P.btnInk
-        BtnStyle.Lightest -> if (selected) accent to C.OnAccent else C.P.btnLightest to C.P.btnInk
+        BtnStyle.Lightest -> if (selected) onFill to onInk else C.P.btnLightest to C.P.btnInk
     }
     var m = modifier.height(height).clip(Radius4).background(bg)
     if (style == BtnStyle.Lightest && !selected && !C.P.dark) m = m.border(1.dp, C.Line, Radius4)
@@ -324,16 +329,20 @@ fun LineSegmented(
     textSize: Int = 17,
     /** Optional width share per option (default equal), so a long label can get more room. */
     weights: List<Float>? = null,
+    selectedFill: Color? = null,
+    selectedInk: Color? = null,
 ) {
+    val fill = selectedFill ?: LocalAccent.current
+    val ink = selectedInk ?: C.onFill(fill)
     Row(modifier.height(height).clip(Radius4).background(if (C.P.dark) C.P.btnLightest else C.SurfacePanel).border(1.dp, C.Line, Radius4)) {
         options.forEachIndexed { i, o ->
             if (i > 0) VHairline()
             val sel = i == selected
             // Selected = accent fill with OnAccent label (a pale grey selection was hard to see in the dark theme).
             Box(
-                Modifier.weight(weights?.getOrNull(i) ?: 1f).fillMaxHeight().background(if (sel) LocalAccent.current else Color.Transparent).clickable { onSelect(i) },
+                Modifier.weight(weights?.getOrNull(i) ?: 1f).fillMaxHeight().background(if (sel) fill else Color.Transparent).clickable { onSelect(i) },
                 contentAlignment = Alignment.Center,
-            ) { T(o, textSize, if (sel) FontWeight.Medium else FontWeight.Normal, if (sel) C.OnAccent else C.InkSecondary) }
+            ) { T(o, textSize, if (sel) FontWeight.Medium else FontWeight.Normal, if (sel) ink else C.InkSecondary) }
         }
     }
 }
@@ -364,9 +373,18 @@ fun LineToggles(
 /** A control tile. [enabled] = false draws an empty filler cell (keeps a short last row the same tile width). */
 data class TileSpec(val label: String, val icon: Ic, val on: Boolean, val enabled: Boolean = true, val onClick: () -> Unit)
 
-/** A row of joined control tiles (A/C, Recirculate, ...). On tiles show their icon and label in the link colour. */
+/**
+ * A row of joined control tiles (A/C, Recirculate, ...). On tiles show their icon and label in the link colour.
+ * When [climatePalette] is set, climate mode tiles follow Classic or Cyberpunk from Display settings.
+ */
 @Composable
-fun TileRow(tiles: List<TileSpec>, modifier: Modifier = Modifier, height: Dp = 96.dp) {
+fun TileRow(
+    tiles: List<TileSpec>,
+    modifier: Modifier = Modifier,
+    height: Dp = 96.dp,
+    climatePalette: String? = null,
+    climateStyle: String? = null,
+) {
     val accent = LocalAccent.current
     // height = Dp.Unspecified: take the height the caller's modifier gives (tiles that stretch to fill a widget).
     val sized = if (height == Dp.Unspecified) modifier else modifier.height(height)
@@ -377,17 +395,45 @@ fun TileRow(tiles: List<TileSpec>, modifier: Modifier = Modifier, height: Dp = 9
                 Box(Modifier.weight(1f).fillMaxHeight())
                 return@forEachIndexed
             }
-            // Dark theme: "on" is the accent fill with an OnAccent label, so it reads at a glance.
-            val onFill = if (C.P.dark) accent else C.SurfaceRaised
-            val col = if (t.on) (if (C.P.dark) C.OnAccent else C.Link) else C.InkSecondary
-            Column(
-                Modifier.weight(1f).fillMaxHeight().background(if (t.on) onFill else Color.Transparent)
-                    .then(if (t.on && !C.P.dark) Modifier.border(2.dp, accent) else Modifier).clickable(onClick = t.onClick),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
-            ) {
-                DsIcon(t.icon, col, 28.dp)
-                T(t.label, 15, if (t.on) FontWeight.Medium else FontWeight.Normal, col)
+            if (climatePalette != null) {
+                val face = ClimateLook.joinedFace(
+                    palette = climatePalette,
+                    style = climateStyle,
+                    on = t.on,
+                    label = t.label,
+                    dark = C.P.dark,
+                    accent = accent,
+                    surfaceRaised = C.SurfaceRaised,
+                    btnLightest = C.P.btnLightest,
+                    line = C.Line,
+                    link = C.Link,
+                    ink = C.Ink,
+                    inkMuted = C.InkMuted,
+                    inkSecondary = C.InkSecondary,
+                )
+                var cell = Modifier.weight(1f).fillMaxHeight().background(face.fill).background(face.overlay)
+                if (face.borderDp > 0) cell = cell.border(face.borderDp.dp, face.border)
+                Column(
+                    cell.clickable(onClick = t.onClick),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+                ) {
+                    DsIcon(t.icon, face.icon, 28.dp)
+                    T(t.label, 15, if (t.on) FontWeight.Medium else FontWeight.Normal, face.text)
+                }
+            } else {
+                // Dark theme: "on" is the accent fill with an OnAccent label, so it reads at a glance.
+                val onFill = if (C.P.dark) accent else C.SurfaceRaised
+                val col = if (t.on) (if (C.P.dark) C.OnAccent else C.Link) else C.InkSecondary
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().background(if (t.on) onFill else Color.Transparent)
+                        .then(if (t.on && !C.P.dark) Modifier.border(2.dp, accent) else Modifier).clickable(onClick = t.onClick),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+                ) {
+                    DsIcon(t.icon, col, 28.dp)
+                    T(t.label, 15, if (t.on) FontWeight.Medium else FontWeight.Normal, col)
+                }
             }
         }
     }
