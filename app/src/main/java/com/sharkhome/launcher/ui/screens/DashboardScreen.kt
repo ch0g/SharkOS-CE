@@ -77,6 +77,7 @@ import com.sharkhome.launcher.container
 import com.sharkhome.launcher.media.AaNavInfo
 import com.sharkhome.launcher.media.NowPlaying
 import com.sharkhome.launcher.ui.C
+import com.sharkhome.launcher.ui.DriveSpeedLook
 import com.sharkhome.launcher.ui.LocalAccent
 import com.sharkhome.launcher.ui.SeatLook
 import com.sharkhome.launcher.ui.components.Car
@@ -308,16 +309,17 @@ private const val KW_MAX = 180.0
 
 @Composable
 internal fun DrivingCard(car: Car, speed: Double?, modifier: Modifier = Modifier.fillMaxWidth()) {
+    prefsTick()
+    val speedOnRight = DriveSpeedLook.speedOnRight(LocalContext.current.container.prefs.driveSpeedPosition)
     val kw = car.n("vehicle.powerKw")
     DCard(modifier) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                T(speed.fmt(0), 150, FontWeight.Light, spacing = -0.02f, lineHeight = 150)
-                T("km/h", 24, FontWeight.Medium, C.InkMuted, modifier = Modifier.padding(bottom = 22.dp))
-            }
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(bottom = 12.dp)) {
-                T("Real range", 14, color = C.InkMuted)
-                T(car.combinedRange().fmt(0, " km"), 24, FontWeight.SemiBold)
+            if (speedOnRight) {
+                DriveRangeReadout(car, alignEnd = false)
+                DriveSpeedReadout(speed, Modifier.weight(1f), alignEnd = true)
+            } else {
+                DriveSpeedReadout(speed, Modifier.weight(1f), alignEnd = false)
+                DriveRangeReadout(car, alignEnd = true)
             }
         }
         PowerBar(car)
@@ -335,6 +337,32 @@ internal fun DrivingCard(car: Car, speed: Double?, modifier: Modifier = Modifier
             BarStat("Fuel", car.n("vehicle.fuelPct"), Modifier.weight(1f))
         }
         AverageRow(car)
+    }
+}
+
+/** Big speed and km/h. [alignEnd] pins the pair to the right edge when Speed position is Right. */
+@Composable
+private fun DriveSpeedReadout(speed: Double?, modifier: Modifier, alignEnd: Boolean) {
+    Row(
+        modifier,
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = if (alignEnd) Arrangement.spacedBy(12.dp, Alignment.End) else Arrangement.spacedBy(12.dp),
+    ) {
+        T(speed.fmt(0), 150, FontWeight.Light, spacing = -0.02f, lineHeight = 150)
+        T("km/h", 24, FontWeight.Medium, C.InkMuted, modifier = Modifier.padding(bottom = 22.dp))
+    }
+}
+
+/** Real range beside the speed. [alignEnd] is the original right-hand column; false left-aligns it after a swap. */
+@Composable
+private fun DriveRangeReadout(car: Car, alignEnd: Boolean) {
+    Column(
+        horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier.padding(bottom = 12.dp),
+    ) {
+        T("Real range", 14, color = C.InkMuted)
+        T(car.combinedRange().fmt(0, " km"), 24, FontWeight.SemiBold)
     }
 }
 
