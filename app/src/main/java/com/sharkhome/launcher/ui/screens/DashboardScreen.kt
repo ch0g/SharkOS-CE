@@ -75,6 +75,7 @@ import com.sharkhome.launcher.media.AudioRepository
 import com.sharkhome.launcher.NavLauncher
 import com.sharkhome.launcher.container
 import com.sharkhome.launcher.media.AaNavInfo
+import com.sharkhome.launcher.media.MediaLaunch
 import com.sharkhome.launcher.media.NowPlaying
 import com.sharkhome.launcher.ui.C
 import com.sharkhome.launcher.ui.ClimateLook
@@ -1595,6 +1596,8 @@ internal fun MediaCard(modifier: Modifier, hidden: Set<String> = emptySet()) {
     val c = ctx.container
     val np by c.media.nowPlaying.collectAsState()
     val access by c.media.hasAccess.collectAsState()
+    val cpConnected by c.media.carPlayConnected.collectAsState()
+    val aaConnected by c.media.androidAutoConnected.collectAsState()
     val sound by c.audio.sound.collectAsState()
     val vol by c.audio.volume.collectAsState()
 
@@ -1616,7 +1619,18 @@ internal fun MediaCard(modifier: Modifier, hidden: Set<String> = emptySet()) {
                 IconTap(Ic.Prev, "Previous track", C.Ink, 40.dp) { c.media.previous() }
                 IconTap(if (np?.playing == true) Ic.Pause else Ic.Play, if (np?.playing == true) "Pause" else "Play", C.Ink, 52.dp) { c.media.playPause() }
                 IconTap(Ic.Next, "Next track", C.Ink, 40.dp) { c.media.next() }
-                IconTap(Ic.Search, "Open the music app", C.InkMuted, 30.dp) { np?.pkg?.let { c.apps.launchPackage(it) } }
+                IconTap(Ic.Search, "Open the music app", C.InkMuted, 30.dp) {
+                    when (val target = MediaLaunch.searchTarget(np?.pkg, cpConnected, aaConnected)) {
+                        MediaLaunch.Target.CarPlay -> if (!c.nav.openCarPlay()) {
+                            Toast.makeText(ctx, "Couldn't open CarPlay", Toast.LENGTH_SHORT).show()
+                        }
+                        MediaLaunch.Target.AndroidAuto -> if (!c.nav.openAndroidAuto()) {
+                            Toast.makeText(ctx, "Couldn't open Android Auto", Toast.LENGTH_SHORT).show()
+                        }
+                        is MediaLaunch.Target.Package -> c.apps.launchPackage(target.pkg)
+                        MediaLaunch.Target.None -> Toast.makeText(ctx, MediaLaunch.NO_MUSIC_APP, Toast.LENGTH_SHORT).show()
+                    }
+                }
             }
         }
         if ("controls" !in hidden) Hairline()
@@ -1643,18 +1657,26 @@ internal fun MediaCard(modifier: Modifier, hidden: Set<String> = emptySet()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 T("Source", 18, color = C.InkSecondary, modifier = Modifier.weight(1f))
                 if (current == 3 || current == 4) {
-                    val pkg = if (current == 3) "com.ts.carplay.app" else "com.ts.androidauto.app"
                     val label = if (current == 3) "CarPlay" else "Android Auto"
-                    SmallButton("Split with Dashboard", { c.apps.launchAdjacent(pkg, label) }, height = 32.dp, primary = true)
+                    SmallButton("Split with Dashboard", {
+                        val ok = if (current == 3) c.nav.openCarPlay(split = true) else c.nav.openAndroidAuto(split = true)
+                        if (!ok) Toast.makeText(ctx, "Couldn't open $label", Toast.LENGTH_SHORT).show()
+                    }, height = 32.dp, primary = true)
                 }
             }
             LineSegmented(SOURCES.map { it.first }, current, { i ->
                 val app = appFor(i)
-                when {
-                    app != null -> c.apps.launch(app)
-                    SOURCES[i].first == "Android Auto" -> c.apps.launchPackage("com.ts.androidauto.app")
-                    SOURCES[i].first == "CarPlay" -> c.apps.launchPackage("com.ts.carplay.app")
-                    else -> Toast.makeText(ctx, "${SOURCES[i].first}: no matching app on this head unit", Toast.LENGTH_SHORT).show()
+                when (MediaLaunch.sourceTarget(SOURCES[i].first)) {
+                    MediaLaunch.Target.CarPlay -> if (!c.nav.openCarPlay()) {
+                        Toast.makeText(ctx, "Couldn't open CarPlay", Toast.LENGTH_SHORT).show()
+                    }
+                    MediaLaunch.Target.AndroidAuto -> if (!c.nav.openAndroidAuto()) {
+                        Toast.makeText(ctx, "Couldn't open Android Auto", Toast.LENGTH_SHORT).show()
+                    }
+                    else -> when {
+                        app != null -> c.apps.launch(app)
+                        else -> Toast.makeText(ctx, "${SOURCES[i].first}: no matching app on this head unit", Toast.LENGTH_SHORT).show()
+                    }
                 }
             }, textSize = 16, height = 60.dp, weights = listOf(1.1f, 0.85f, 0.7f, 0.95f, 1.4f))
         }
