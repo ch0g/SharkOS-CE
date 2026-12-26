@@ -6,7 +6,8 @@ import androidx.compose.ui.graphics.Color
  * How climate mode and toggle buttons are coloured.
  * They follow the same Display **Seat colours** palette and **Seat button style** as heat and vent.
  * Classic keeps each control's existing accent / link look. Cyberpunk uses the neon triad:
- * cyan for cool air, pink for heat and demist, yellow for airflow and cabin modes.
+ * cyan for cool air, pink for heat and demist, yellow for airflow and cabin modes
+ * (including Auto, Sync and Seats).
  */
 internal object ClimateLook {
     /** Neon Yellow. Airflow and cabin-mode buttons in the cyberpunk palette. */

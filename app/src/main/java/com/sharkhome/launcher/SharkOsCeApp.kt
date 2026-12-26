@@ -69,6 +69,7 @@ class AppContainer(val app: Application) {
     val haSetupServer = com.sharkhome.launcher.homeassistant.HaSetupServer(scope, prefs, homeAssistant)
     val explorer = CarExplorer(app, scope, carAdapter, bydAuto)
     val startupMemory = StartupMemory(scope, vehicle, prefs)
+    val seatClimateSync = com.sharkhome.launcher.car.SeatClimateSyncController(scope, vehicle, prefs, startupMemory)
     val adb = com.sharkhome.launcher.system.LocalAdb(app).also { audio.adb = it; media.adb = it }
     val updater = com.sharkhome.launcher.system.AppUpdater(app, scope, prefs, adb)
     val dashcam = com.sharkhome.launcher.dashcam.DashCamEngine(app, scope, adb, vehicle) { motion.fix.value }
@@ -77,6 +78,7 @@ class AppContainer(val app: Application) {
 
     init {
         topBarIcon.start()
+        seatClimateSync.start()
         // Keeps the cluster (second) screen widgets fed with live car data, whichever screen is open.
         // Installs/updates the bundled wake helper a little after start-up (silent, over the head unit's own adb).
         scope.launch { kotlinx.coroutines.delay(25_000); updater.ensureHelperInstalled() }

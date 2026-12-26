@@ -177,7 +177,7 @@ class Prefs(ctx: Context) : com.sharkhome.launcher.homeassistant.HaTabStorage {
 
     /**
      * Seat heat and vent colours: "classic" (amber heat, blue vent) or "cyberpunk" (neon pink heat, neon cyan vent).
-     * Climate mode buttons (Face, Recirculate, A/C, demist, Auto, Sync) follow the same palette.
+     * Climate mode buttons (Face, Recirculate, A/C, demist, Auto, Sync, Seats) follow the same palette.
      * The car power bar uses the same palette for regen (green on classic, neon pink on cyberpunk).
      * Writes bump [changes], so climate, Climate and the power bar recompose through prefsTick().
      */
@@ -373,6 +373,14 @@ class Prefs(ctx: Context) : com.sharkhome.launcher.homeassistant.HaTabStorage {
     var climateSync: Boolean
         get() = sp.getBoolean("climateSync", false)
         set(v) = edit { putBoolean("climateSync", v) }
+
+    /**
+     * Opt-in: seat heat and vent follow the climate setpoint. Off by default.
+     * Writes bump [changes], so the Seats toggle and live sync redraw through prefsTick().
+     */
+    var seatClimateSync: Boolean
+        get() = sp.getBoolean("seatClimateSync", false)
+        set(v) = edit { putBoolean("seatClimateSync", v) }
 
     /** Map card display source: "auto" (AA when map/nav active, else OSM), "androidauto", or "osm". */
     var mapSource: String

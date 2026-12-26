@@ -225,6 +225,18 @@ class VehicleRepository(
      * Optimistically updates a labeled signal (e.g., toggle or mode button) and dispatches the write.
      */
     fun setLabelAsync(key: String, label: String) {
+        previewLabel(key, label)
+        writeJobs.remove(key)?.cancel()
+        writeJobs[key] = scope.launch(Dispatchers.IO) {
+            writeLabel(key, label)
+        }
+    }
+
+    /**
+     * Shows [label] immediately without starting a write. Used when a later sequential write
+     * (seat heat/vent sync) must keep the opposite function off first.
+     */
+    fun previewLabel(key: String, label: String) {
         val raw = rawFor(key, label)
         val sig = codes.signals[key]
         if (raw != null && sig != null) {
@@ -234,10 +246,6 @@ class VehicleRepository(
                 val prev = map[key]
                 map + (key to Reading(key, raw.toDouble(), v, prev?.source ?: "optimistic", null))
             }
-        }
-        writeJobs.remove(key)?.cancel()
-        writeJobs[key] = scope.launch(Dispatchers.IO) {
-            writeLabel(key, label)
         }
     }
 

@@ -44,6 +44,7 @@ class ClimateLookTest {
         assertEquals(ClimateLook.MODE, ClimateLook.kind("Feet"))
         assertEquals(ClimateLook.MODE, ClimateLook.kind("Auto"))
         assertEquals(ClimateLook.MODE, ClimateLook.kind("Sync"))
+        assertEquals(ClimateLook.MODE, ClimateLook.kind("Seats"))
         assertEquals(ClimateLook.MODE, ClimateLook.kind("Dual Sync"))
     }
 

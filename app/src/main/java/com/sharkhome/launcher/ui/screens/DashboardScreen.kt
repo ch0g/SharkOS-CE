@@ -1242,7 +1242,7 @@ private fun ClimateTile(t: TileSpec, modifier: Modifier) {
     }
 }
 
-/** Wheel heat, dual-zone Sync and Auto: the same three buttons on the home card and the Climate page. */
+/** Wheel heat, dual-zone Sync, seat-climate Seats, and Auto: the same buttons on the home card and the Climate page. */
 @Composable
 internal fun ClimateHeaderButtons(car: Car, height: Dp, textSize: Int) {
     prefsTick()
@@ -1251,25 +1251,36 @@ internal fun ClimateHeaderButtons(car: Car, height: Dp, textSize: Int) {
     val accent = LocalAccent.current
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         DButton(
-            "Wheel", { car.toggle("seat.steeringWheelHeat") }, minWidth = 70.dp, height = height, textSize = textSize,
+            "Wheel", { car.toggle("seat.steeringWheelHeat") }, minWidth = 64.dp, height = height, textSize = textSize,
             selected = car.on("seat.steeringWheelHeat"),
             selectedFill = ClimateLook.selectedFill(palette, "Wheel", accent),
             selectedInk = ClimateLook.selectedInk(palette, "Wheel", accent),
+            hPad = 12.dp,
         )
         DButton("Sync", {
             val next = !c.prefs.climateSync
             c.prefs.climateSync = next
             car.setLabel("climate.dualSync", if (next) "on" else "off")
             if (next) car.n("climate.tempDriver")?.let { car.set("climate.tempPassenger", it) }
-        }, minWidth = 68.dp, height = height, textSize = textSize, selected = c.prefs.climateSync,
+        }, minWidth = 64.dp, height = height, textSize = textSize, selected = c.prefs.climateSync,
             selectedFill = ClimateLook.selectedFill(palette, "Sync", accent),
             selectedInk = ClimateLook.selectedInk(palette, "Sync", accent),
+            hPad = 12.dp,
         )
         DButton(
-            "Auto", { car.toggle("climate.auto") }, minWidth = 68.dp, height = height, textSize = textSize,
+            "Seats", { c.prefs.seatClimateSync = !c.prefs.seatClimateSync },
+            minWidth = 68.dp, height = height, textSize = textSize,
+            selected = c.prefs.seatClimateSync,
+            selectedFill = ClimateLook.selectedFill(palette, "Seats", accent),
+            selectedInk = ClimateLook.selectedInk(palette, "Seats", accent),
+            hPad = 12.dp,
+        )
+        DButton(
+            "Auto", { car.toggle("climate.auto") }, minWidth = 64.dp, height = height, textSize = textSize,
             selected = car.climateOn("climate.auto"),
             selectedFill = ClimateLook.selectedFill(palette, "Auto", accent),
             selectedInk = ClimateLook.selectedInk(palette, "Auto", accent),
+            hPad = 12.dp,
         )
     }
 }
