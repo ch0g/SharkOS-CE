@@ -173,9 +173,35 @@ private fun SeatCard(car: Car, who: String, modifier: Modifier) {
             }
         }
         TempStepper(car, who, Modifier.fillMaxWidth(), big = true)
-        T("Seat", 16, color = C.InkSecondary)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            T("Seat", 16, color = C.InkSecondary, modifier = Modifier.weight(1f))
+            SeatRememberToggle(who)
+        }
         SeatControl(car, who, Modifier.weight(1f, fill = false).heightIn(min = 120.dp, max = 240.dp).fillMaxWidth())
         T("Tap to step off → low → high. Heat and vent can't run together.", 14, color = C.InkMuted, maxLines = 2)
+    }
+}
+
+/** Opt-in Remember for this seat. Off until the user ticks it; later heat/vent taps then update the startup value. */
+@Composable
+private fun SeatRememberToggle(who: String) {
+    prefsTick()
+    val c = LocalContext.current.container
+    val mem = c.startupMemory
+    val remembered = mem.isSeatRemembered(who)
+    val accent = LocalAccent.current
+    Row(
+        Modifier.clip(Radius4).clickable { mem.setSeatRemember(who, !remembered) }.padding(horizontal = 6.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            Modifier.size(22.dp).clip(Radius4).background(if (remembered) accent else C.ControlOff).border(1.dp, C.Line, Radius4),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (remembered) T("✓", 14, FontWeight.Bold, color = C.onFill(accent))
+        }
+        T("Remember", 14, color = if (remembered) C.Ink else C.InkMuted)
     }
 }
 

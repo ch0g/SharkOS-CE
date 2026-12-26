@@ -19,6 +19,8 @@ class Car(
     val readings: Map<String, Reading>,
     /** Range from the car's measured use; null before the first poll. */
     val real: com.sharkhome.launcher.car.RealRange? = null,
+    /** Called after a climate preset writes seat heat/vent, so Remember can store the new levels. */
+    private val onSeatsApplied: ((who: String, heat: String, vent: String) -> Unit)? = null,
 ) {
     /** EV / fuel / combined km to show: the measured estimate, or BYD's own figure until that exists. */
     fun evKm(): Double? = real?.evKm ?: n("vehicle.evRangeKm")
@@ -85,6 +87,8 @@ class Car(
             repo.writeLabel("seat.ventDriver", p.seatVentDriver)
             repo.writeLabel("seat.heatPassenger", p.seatHeatPassenger)
             repo.writeLabel("seat.ventPassenger", p.seatVentPassenger)
+            onSeatsApplied?.invoke("Driver", p.seatHeatDriver, p.seatVentDriver)
+            onSeatsApplied?.invoke("Passenger", p.seatHeatPassenger, p.seatVentPassenger)
         }
     }
 
@@ -124,7 +128,9 @@ fun rememberCar(): Car {
     val readings by c.vehicle.readings.collectAsState()
     val real by c.vehicle.realRange.collectAsState()
     val scope = rememberCoroutineScope()
-    return Car(c.vehicle, scope, readings, real)
+    return Car(c.vehicle, scope, readings, real) { who, heat, vent ->
+        c.startupMemory.rememberSeatLevels(who, heat, vent)
+    }
 }
 
 /** Re-reads settings whenever any preference changes. */

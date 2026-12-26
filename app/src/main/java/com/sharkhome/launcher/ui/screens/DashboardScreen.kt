@@ -1333,6 +1333,7 @@ internal fun SeatControl(car: Car, who: String, modifier: Modifier) {
     val style = prefs.seatButtonStyle
     val heat = car.label("seat.heat$who") ?: "off"
     val vent = car.label("seat.vent$who") ?: "off"
+    val mem = LocalContext.current.container.startupMemory
     fun next(l: String) = when (l) { "off" -> "low"; "low" -> "high"; else -> "off" }
     Column(modifier) {
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1340,11 +1341,15 @@ internal fun SeatControl(car: Car, who: String, modifier: Modifier) {
                 val n = next(heat)
                 if (n != "off" && vent != "off") car.setLabel("seat.vent$who", "off")
                 car.setLabel("seat.heat$who", n)
+                val (h, v) = com.sharkhome.launcher.car.SeatMemory.afterHeat(n, vent)
+                mem.rememberSeatLevels(who, h, v)
             }
             SeatButton(Ic.SeatVent, "$who seat ventilation", vent, Modifier.weight(1f), who, palette, style) {
                 val n = next(vent)
                 if (n != "off" && heat != "off") car.setLabel("seat.heat$who", "off")
                 car.setLabel("seat.vent$who", n)
+                val (h, v) = com.sharkhome.launcher.car.SeatMemory.afterVent(heat, n)
+                mem.rememberSeatLevels(who, h, v)
             }
         }
     }

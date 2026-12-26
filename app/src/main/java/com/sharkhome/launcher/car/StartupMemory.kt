@@ -49,7 +49,7 @@ class StartupMemory(
     /** Notes the car's current value of [key] as its "before SharkOS-CE" value, the first time only. */
     private fun noteOriginal(key: String) {
         if (key in prefs.bydOriginals) return
-        val label = vehicle.labelFor(key, vehicle.readings.value[key]?.raw) ?: return
+        val label = if (SeatMemory.isSeatKey(key)) currentSeatLabel(key) else vehicle.labelFor(key, vehicle.readings.value[key]?.raw) ?: return
         prefs.bydOriginals = prefs.bydOriginals + (key to label)
     }
 
@@ -59,11 +59,39 @@ class StartupMemory(
         val m = prefs.advancedMemory.toMutableMap()
         if (!on) {
             m.remove(key)
+        } else if (SeatMemory.isSeatKey(key)) {
+            m[key] = currentSeatLabel(key)
         } else {
             val r = vehicle.readings.value[key]
             m[key] = vehicle.labelFor(key, r?.raw) ?: (ALL_ITEMS.first { it.key == key }.options.first())
         }
         prefs.advancedMemory = m
+    }
+
+    fun isSeatRemembered(who: String) = SeatMemory.seatForWho(who)?.memoryKey?.let { isRemembered(it) } == true
+
+    fun setSeatRemember(who: String, on: Boolean) {
+        val key = SeatMemory.seatForWho(who)?.memoryKey ?: return
+        setRemember(key, on)
+    }
+
+    /**
+     * When Remember is on for this seat, the new exclusive heat/vent state becomes the value
+     * restored at start-up. Unticked seats are left alone.
+     */
+    fun rememberSeatLevels(who: String, heat: String, vent: String) {
+        val next = SeatMemory.updateIfRemembered(prefs.advancedMemory, who, heat, vent)
+        if (next != prefs.advancedMemory) {
+            SeatMemory.seatForWho(who)?.memoryKey?.let { noteOriginal(it) }
+            prefs.advancedMemory = next
+        }
+    }
+
+    private fun currentSeatLabel(key: String): String {
+        val seat = SeatMemory.seatForKey(key) ?: return "off"
+        val heat = vehicle.labelFor(seat.heatKey, vehicle.readings.value[seat.heatKey]?.raw)
+        val vent = vehicle.labelFor(seat.ventKey, vehicle.readings.value[seat.ventKey]?.raw)
+        return SeatMemory.encode(heat, vent)
     }
 
     /**
@@ -87,7 +115,9 @@ class StartupMemory(
     /** Sets a value now; if it's remembered, the new choice becomes the one restored at start-up. */
     suspend fun set(key: String, label: String): WriteResult {
         noteOriginal(key)
-        val res = setLock.withLock { vehicle.writeLabel(key, label) }
+        val res = setLock.withLock {
+            if (SeatMemory.isSeatKey(key)) writeSeat(key, label) else vehicle.writeLabel(key, label)
+        }
         _results.value = _results.value + (key to Result(key, res.confirmed, res.message, System.currentTimeMillis()))
         if (res.sent && isRemembered(key)) prefs.advancedMemory = prefs.advancedMemory + (key to label)
         return res
@@ -117,7 +147,8 @@ class StartupMemory(
                 delay(3000) // let the car finish applying its own defaults first
                 vehicle.pollOnce()
                 for ((key, label) in wanted) {
-                    _results.value = _results.value + (key to restoreOne(key, label))
+                    val result = if (SeatMemory.isSeatKey(key)) restoreSeat(key, label) else restoreOne(key, label)
+                    _results.value = _results.value + (key to result)
                 }
                 _lastRun.value = "Last restore: $reason, ${SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date()).lowercase(Locale.getDefault())}"
               } catch (c: kotlinx.coroutines.CancellationException) {
@@ -151,6 +182,17 @@ class StartupMemory(
                     for (key in keys) {
                         val want = BYD_DEFAULTS[key] ?: originals[key] ?: continue
                         val title = ALL_ITEMS.first { it.key == key }.title
+                        if (SeatMemory.isSeatKey(key)) {
+                            val seat = SeatMemory.seatForKey(key) ?: continue
+                            val heatRead = vehicle.readings.value[seat.heatKey]?.raw
+                            val ventRead = vehicle.readings.value[seat.ventKey]?.raw
+                            // A seat this car doesn't have (never read) is skipped rather than reported as failed.
+                            if (heatRead == null && ventRead == null && key !in originals) continue
+                            val r = restoreSeat(key, want)
+                            _results.value = _results.value + (key to r)
+                            if (r.ok) ok++ else failed += title
+                            continue
+                        }
                         // A setting this car doesn't have (never read) is skipped rather than reported as failed.
                         if (vehicle.readings.value[key]?.raw == null && key !in originals) continue
                         val r = restoreOne(key, want)
@@ -181,6 +223,49 @@ class StartupMemory(
         }
         val err = vehicle.readings.value[key]?.error
         return Result(key, false, err ?: "The car didn't accept $label", now)
+    }
+
+    private fun seatHeat(seat: SeatMemory.Seat) =
+        vehicle.labelFor(seat.heatKey, vehicle.readings.value[seat.heatKey]?.raw)
+
+    private fun seatVent(seat: SeatMemory.Seat) =
+        vehicle.labelFor(seat.ventKey, vehicle.readings.value[seat.ventKey]?.raw)
+
+    /** Writes the exclusive heat/vent pair for one seat, turning the opposite function off first. */
+    private suspend fun writeSeat(key: String, label: String): WriteResult {
+        val seat = SeatMemory.seatForKey(key) ?: return WriteResult(key, false, false, "Unknown seat $key")
+        var sent = false
+        var last = WriteResult(key, false, false, "The car didn't accept $label")
+        for ((signal, want) in SeatMemory.restoreWrites(seat, label)) {
+            last = vehicle.writeLabel(signal, want)
+            if (last.sent) sent = true
+        }
+        vehicle.pollOnce()
+        val confirmed = seatReports(seat) && SeatMemory.matches(seatHeat(seat), seatVent(seat), label)
+        return WriteResult(key, sent, confirmed, if (confirmed) "Confirmed by vehicle" else last.message)
+    }
+
+    /** True once the car has reported both heat and vent for this seat. Missing reads must not look like Off. */
+    private fun seatReports(seat: SeatMemory.Seat) =
+        vehicle.readings.value[seat.heatKey]?.raw != null && vehicle.readings.value[seat.ventKey]?.raw != null
+
+    private suspend fun restoreSeat(key: String, label: String): Result {
+        val now = System.currentTimeMillis()
+        val seat = SeatMemory.seatForKey(key) ?: return Result(key, false, "Unknown seat $key", now)
+        val shown = SeatMemory.display(label)
+        repeat(5) { attempt ->
+            if (seatReports(seat) && SeatMemory.matches(seatHeat(seat), seatVent(seat), label)) {
+                return Result(key, true, if (attempt == 0) "Already $shown" else "Restored to $shown", now)
+            }
+            writeSeat(key, label)
+            if (seatReports(seat) && SeatMemory.matches(seatHeat(seat), seatVent(seat), label)) {
+                return Result(key, true, "Restored to $shown", now)
+            }
+            delay(3000)
+            vehicle.pollOnce()
+        }
+        val err = vehicle.readings.value[seat.heatKey]?.error ?: vehicle.readings.value[seat.ventKey]?.error
+        return Result(key, false, err ?: "The car didn't accept $shown", now)
     }
 
     companion object {
@@ -216,7 +301,12 @@ class StartupMemory(
             Item("energy.socSave", "HEV SOC Hold (AI-Save)", listOf("off", "on")),
         )
 
-        val ALL_ITEMS = ITEMS + QUICK_ITEMS
+        /** Front-seat heat and ventilation. Off unless the user ticks Remember. */
+        val SEAT_ITEMS = SeatMemory.SEATS.map { seat ->
+            Item(seat.memoryKey, seat.title, SeatMemory.OPTIONS, "Heat and vent can't run together.")
+        }
+
+        val ALL_ITEMS = ITEMS + QUICK_ITEMS + SEAT_ITEMS
 
         /** BYD's own value after every start for the driver aids it resets (the reason Startup memory exists). */
         val BYD_DEFAULTS = mapOf(
@@ -225,6 +315,8 @@ class StartupMemory(
             "advanced.speedLimitWarning" to "on",
             "advanced.driverMonitoring" to "on",
             "advanced.childPresence" to "on",
+            SeatMemory.DRIVER to "off",
+            SeatMemory.PASSENGER to "off",
         )
     }
 }

@@ -135,6 +135,38 @@ fun AdvancedSettingsScreen(go: (Screen) -> Unit, part: Int = 0) {
             }
         }
 
+        if (part == 0) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            StartupMemory.SEAT_ITEMS.forEach { item ->
+                val seat = com.sharkhome.launcher.car.SeatMemory.seatForKey(item.key)
+                val heat = seat?.let { c.vehicle.labelFor(it.heatKey, readings[it.heatKey]?.raw) }
+                val vent = seat?.let { c.vehicle.labelFor(it.ventKey, readings[it.ventKey]?.raw) }
+                val found = seat != null && (readings[seat.heatKey]?.raw != null || readings[seat.ventKey]?.raw != null)
+                val current = com.sharkhome.launcher.car.SeatMemory.encode(heat, vent)
+                val status = when {
+                    !found -> "Not found on this car yet"
+                    else -> com.sharkhome.launcher.car.SeatMemory.display(current)
+                }
+                SettingCard(
+                    title = item.title,
+                    status = status,
+                    statusMuted = !found,
+                    note = listOfNotNull(results[item.key]?.message, item.note).joinToString(" · ").ifEmpty { null },
+                    remembered = item.key in memory,
+                    onRemember = { mem.setRemember(item.key, it) },
+                    buttons = item.options.map { opt ->
+                        Triple(com.sharkhome.launcher.car.SeatMemory.display(opt), current == opt) {
+                            scope.launch {
+                                val res = mem.set(item.key, opt)
+                                Toast.makeText(ctx, res.message, Toast.LENGTH_SHORT).show()
+                            }
+                            Unit
+                        }
+                    },
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                )
+            }
+        }
+
         if (part == 1) Panel(Modifier.fillMaxWidth(), spacing = 14.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -142,6 +174,16 @@ fun AdvancedSettingsScreen(go: (Screen) -> Unit, part: Int = 0) {
                     Txt(lastRun ?: "Ticked settings are restored each time the car starts.", 15, color = C.Text2)
                 }
                 SmallButton(if (running) "Restoring…" else "Restore now", { if (!running) mem.restoreAll("manual") }, primary = true)
+            }
+            StartupMemory.SEAT_ITEMS.forEach { item ->
+                val remembered = item.key in memory
+                val stored = memory[item.key]
+                val result = results[item.key]
+                CheckRow(
+                    if (remembered) "${item.title}: Remember ${stored?.let { com.sharkhome.launcher.car.SeatMemory.display(it) } ?: "on"}" else "${item.title}: not remembered",
+                    remembered,
+                ) { mem.setRemember(item.key, it) }
+                if (result != null) Txt(result.message, 14, color = if (result.ok) C.Ok else C.Warn)
             }
             CheckRow("Start SharkOS-CE when the car starts", c.prefs.autoStart) {
                 c.prefs.autoStart = it
