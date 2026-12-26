@@ -172,7 +172,7 @@ val WIDGET_TYPES: List<WidgetType> by lazy { listOf(
         options = opts("locks" to "Lock / Unlock", "image" to "Car picture", "energy" to "Battery & fuel", "range" to "Range", "power" to "Power bar",
             "odometer" to "Odometer", "averages" to "Average use", "charging" to "Charging & V2L", "tyres" to "Tyre pressures")),
     WidgetType("climate", "Climate", "Temperatures, fan, A/C and demist, seat heat/vent, presets.", 4, 5, 3, 2,
-        options = opts("buttons" to "Wheel / Sync / Auto buttons", "temps" to "Temperatures", "fan" to "Fan speed",
+        options = opts("buttons" to "Wheel / Sync / Seats / Auto buttons", "temps" to "Temperatures", "fan" to "Fan speed",
             "tiles" to "A/C, recirculate & demist", "seats" to "Seat heat & vent", "presets" to "Presets")),
     WidgetType("media", "Media", "Now playing, volume, source and equaliser.", 4, 5, 3, 2,
         options = opts("controls" to "Track & controls", "volume" to "Volume", "source" to "Source", "eq" to "Sound (Dynaudio)")),
