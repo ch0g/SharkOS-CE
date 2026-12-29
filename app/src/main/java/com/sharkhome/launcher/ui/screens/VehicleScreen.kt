@@ -89,33 +89,40 @@ import com.sharkhome.launcher.ui.components.rememberCar
 private enum class SettingsTab(val label: String, val icon: Ic) {
     DISPLAY("Display & themes", Ic.Display),
     PERMISSIONS("Permissions & ADB", Ic.Shield),
-    INSTALL("Install apps", Ic.Download),
-    STARTUP("Startup memory", Ic.Sparkle),
+    TABS("Tabs", Ic.Apps),
+    STARTUP("Start-up", Ic.Sparkle),
     DIAGNOSTICS("Diagnostics", Ic.Diagnostics),
     TEST("Test", Ic.Sliders),
     UPDATES("Updates", Ic.About),
     HOME_ASSISTANT("Home Assistant", Ic.HomeAssistant),
+    PHONE("Phone app", Ic.Phone),
 }
 
 /** Settings: the things you set up once. A tab strip across the top, one page below. */
 @Composable
 fun SettingsScreen(onNavigate: (Screen) -> Unit, initialTab: Int = 0) {
     var tab by remember(initialTab) { mutableStateOf(SettingsTab.entries[initialTab.coerceIn(0, SettingsTab.entries.size - 1)]) }
-    val hasUpdate by LocalContext.current.container.updater.hasUpdate.collectAsState()
+    val c = LocalContext.current.container
+    val hasUpdate by c.updater.hasUpdate.collectAsState()
+    prefsTick()
+    // Home Assistant's settings go with its tab.
+    val shown = SettingsTab.entries.filter { it != SettingsTab.HOME_ASSISTANT || c.prefs.tabOn(com.sharkhome.launcher.settings.AppTab.HOME_ASSISTANT) }
+    if (tab !in shown) tab = SettingsTab.TABS
     Column(Modifier.fillMaxSize().padding(end = 24.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         com.sharkhome.launcher.ui.components.NavTabStrip(
-            SettingsTab.entries.map { com.sharkhome.launcher.ui.components.StripTab(it.label, it.icon, badge = it == SettingsTab.UPDATES && hasUpdate) },
-            tab.ordinal, { tab = SettingsTab.entries[it] },
+            shown.map { com.sharkhome.launcher.ui.components.StripTab(it.label, it.icon, badge = it == SettingsTab.UPDATES && hasUpdate) },
+            shown.indexOf(tab), { tab = shown[it] },
         )
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (tab) {
                 SettingsTab.DISPLAY -> Box(Modifier.padding(top = 8.dp)) { DisplayTab() }
                 SettingsTab.PERMISSIONS -> UtilitiesScreen()
-                SettingsTab.INSTALL -> InstallScreen()
+                SettingsTab.TABS -> Box(Modifier.padding(top = 8.dp)) { TabsSettingsScreen() }
                 SettingsTab.STARTUP -> AdvancedSettingsScreen(onNavigate, part = 1)
                 SettingsTab.DIAGNOSTICS -> Box(Modifier.padding(top = 8.dp)) { DiagnosticsTab() }
                 SettingsTab.TEST -> Box(Modifier.padding(top = 8.dp)) { TestLabScreen(onOpenCluster = { onNavigate(Screen.CLUSTER) }) }
                 SettingsTab.UPDATES -> Box(Modifier.padding(top = 8.dp)) { AboutTab() }
+                SettingsTab.PHONE -> Box(Modifier.padding(top = 8.dp)) { PhoneAppScreen() }
                 SettingsTab.HOME_ASSISTANT -> Box(Modifier.padding(top = 8.dp)) {
                     HomeAssistantSettingsTab(onOpenHaTab = { onNavigate(Screen.HA_TAB) })
                 }
@@ -186,7 +193,7 @@ private fun VehicleTab() {
                 DetailRow("HV Battery Health", car.n("vehicle.batteryHealth").fmt(0, "%"))
                 DetailRow("SOC Hold Target", car.n("energy.socTarget").fmt(0, "%"))
                 DetailRow("Power source", car.readable("vehicle.powerMode"))
-                DetailRow("Drive mode", car.readable("drive.roadMode"))
+                DetailRow("Drive mode", car.readable("drive.mode"))
                 DetailRow("Avg fuel (50 km)", car.n("vehicle.fuelAvg").fmt(1, " L/100 km"))
                 DetailRow(
                     "50 km Energy Breakdown",
@@ -206,7 +213,7 @@ private fun VehicleTab() {
             LazyColumn(Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 12.dp)) {
                 items(c.carAdapter.adapters.values.toList()) { a ->
                     // Same plain names and wording as Settings > Diagnostics.
-                    val detail = if (a.iface != null) (a.descriptor ?: "") else if (a.error.isNullOrBlank() || a.error.contains("no adapter", true)) "Not provided by this car" else a.error
+                    val detail = if (a.iface != null) "Working" else if (a.error.isNullOrBlank() || a.error.contains("no adapter", true)) "Not provided by this car" else a.error
                     ProbeRow(adapterTitle(a.name), detail, if (a.iface != null) Status.OK else Status.OFF)
                 }
                 items(c.bydAuto.loaded().keys.toList()) { k -> ProbeRow("BYD device: $k", "Ready to use", Status.OK) }
@@ -319,15 +326,15 @@ private fun DisplayTab() {
             val pos = listOf("left", "right", "top", "bottom")
             Segmented(listOf("Left", "Right", "Top", "Bottom"), pos.indexOf(p.navPosition).coerceAtLeast(0), { p.navPosition = pos[it] }, Modifier.width(460.dp))
         }
-        SettingRow("Font size", "Text size across the whole app. Normal is the default; Small is the original, smaller size") {
+        SettingRow("Font size", "Across the whole app") {
             Segmented(com.sharkhome.launcher.ui.SizeLabels, p.fontSize, { p.fontSize = it }, Modifier.width(620.dp))
         }
-        SettingRow("Menu & sidebar size", "Size of the navigation sidebar and the slide-out menu. Normal is the default; Small is the original, smaller size") {
+        SettingRow("Menu & sidebar size", "The sidebar and the slide-out menu") {
             Segmented(com.sharkhome.launcher.ui.SizeLabels, p.uiSize, { p.uiSize = it }, Modifier.width(620.dp))
         }
         SettingRow(
             "Home screen grid size",
-            "${GridPreset.fromId(p.homeGridSize).label} · Rescales your current widgets automatically (also changeable in Edit Home Layout)",
+            "${GridPreset.fromId(p.homeGridSize).label}. Your widgets are resized to fit",
         ) {
             val cur = GridPreset.fromId(p.homeGridSize)
             Segmented(
@@ -350,9 +357,9 @@ private fun DisplayTab() {
                 Modifier.width(480.dp),
             )
         }
-        SettingRow("Speedometer readout source", if (p.useGpsSpeed) "GPS speed (satellite)" else "CAN wheel speed (vehicle cluster)") {
+        SettingRow("Speed shown", if (p.useGpsSpeed) "Measured by GPS, so it drops out in tunnels" else "Same reading as the instrument cluster") {
             Segmented(
-                listOf("CAN Wheel Speed", "GPS Speed"),
+                listOf("From the car", "From GPS"),
                 if (p.useGpsSpeed) 1 else 0,
                 { p.useGpsSpeed = (it == 1) },
                 Modifier.width(480.dp),
@@ -369,13 +376,17 @@ private fun DisplayTab() {
                 textSize = 16,
             )
         }
-        SettingRow("Full screen mode", "Hide BYD's bottom system bar for an edge-to-edge launcher") {
+        SettingRow("Full screen mode", "Hides BYD's bar at the bottom") {
             Segmented(
-                listOf("Hidden (Full screen)", "Standard"),
+                listOf("On", "Off"),
                 if (p.fullScreenMode) 0 else 1,
                 { p.fullScreenMode = (it == 0) },
                 Modifier.width(480.dp),
             )
+        }
+        val dash by c.dashcam.settings.collectAsState()
+        SettingRow("Icon in BYD's top bar", "Tap it from any app to come back here") {
+            Segmented(listOf("Off", "On"), if (dash.topBarIcon) 1 else 0, { i -> c.dashcam.update { it.copy(topBarIcon = i == 1) } }, Modifier.width(320.dp))
         }
         SettingRow("Theme", "Auto follows the car's own light or dark theme") {
             val modes = listOf("auto", "light", "dark", "shark")
@@ -406,7 +417,7 @@ private fun DisplayTab() {
                 textSize = 16,
             )
         }
-        SettingRow("Car colour", (com.sharkhome.launcher.ui.components.CarPaints.firstOrNull { it.id == p.carColor } ?: com.sharkhome.launcher.ui.components.CarPaints[0]).let { "${it.name} · ${it.market}" } + ". Recolours the pictures of your car; a close preview of BYD's paints.") {
+        SettingRow("Car colour", (com.sharkhome.launcher.ui.components.CarPaints.firstOrNull { it.id == p.carColor } ?: com.sharkhome.launcher.ui.components.CarPaints[0]).let { "${it.name} · ${it.market}" } + "") {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 com.sharkhome.launcher.ui.components.CarPaints.forEach { paint ->
                     val sel = (p.carColor ?: "deep_sea_blue") == paint.id
@@ -575,7 +586,7 @@ private fun DiagnosticsTab() {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Txt("Diagnostics", 32, FontWeight.Medium)
-            Segmented(listOf("System Diagnostics", "Car Explorer"), subTab, { subTab = it }, Modifier.width(500.dp))
+            Segmented(listOf("Car connection", "Car explorer"), subTab, { subTab = it }, Modifier.width(500.dp))
         }
         if (subTab == 1) {
             ExplorerScreen()
@@ -631,7 +642,7 @@ private fun DiagnosticsSystemView() {
                 LazyColumn {
                     val adapters = adapterList
                     items(adapters) { a ->
-                        val detail = if (a.iface != null) (a.descriptor ?: "") else if (a.error.isNullOrBlank() || a.error.contains("no adapter", true)) "Not provided by this car" else a.error
+                        val detail = if (a.iface != null) "Working" else if (a.error.isNullOrBlank() || a.error.contains("no adapter", true)) "Not provided by this car" else a.error
                         ProbeRow(adapterTitle(a.name), detail, if (a.iface != null) Status.OK else Status.OFF)
                     }
                     val loaded = c.bydAuto.loaded()
@@ -847,7 +858,7 @@ private fun AboutTab() {
             when (val s = state) {
                 AppUpdater.State.Idle -> {
                     T(
-                        "Checks GitHub Releases for newer SharkOS-CE APKs. When Local ADB is active, updates install in-place; otherwise the Android installer or Downloads folder is used.",
+                        "With USB debugging on, an update installs in one tap and keeps your settings.",
                         15,
                         color = C.InkSecondary,
                         maxLines = 3,
@@ -856,7 +867,7 @@ private fun AboutTab() {
 
                 AppUpdater.State.Checking -> {
                     ThinBar(null, color = accent, height = 6.dp)
-                    T("Contacting GitHub Releases API…", 15, color = C.InkSecondary)
+                    T("Checking GitHub…", 15, color = C.InkSecondary)
                 }
 
                 is AppUpdater.State.UpToDate -> {
@@ -946,7 +957,7 @@ private fun AboutTab() {
                         )
                     }
                     T(
-                        "Tip: Enable USB Debugging in Quick Settings for 1-tap silent install over Local ADB (127.0.0.1:5555). Otherwise SharkOS-CE opens Android's package installer or exports to Downloads.",
+                        "Turn on USB debugging to install in one tap. Without it, Android's own installer opens.",
                         13,
                         color = C.InkMuted,
                         maxLines = 3,
@@ -956,7 +967,7 @@ private fun AboutTab() {
                 is AppUpdater.State.Installing -> {
                     ThinBar(null, color = accent, height = 6.dp)
                     T(
-                        if (s.viaAdb) "Installing ${s.release.tagName} via Local ADB — SharkOS-CE will restart automatically…"
+                        if (s.viaAdb) "Installing ${s.release.tagName}. SharkOS-CE will restart by itself."
                         else "Opening installer for ${s.release.tagName}…",
                         15,
                         color = C.InkSecondary,
@@ -967,7 +978,7 @@ private fun AboutTab() {
                 is AppUpdater.State.SavedToDownloads -> {
                     T("Saved APK to ${s.location}", 16, FontWeight.Medium, C.Ok)
                     T(
-                        "Open BYD File Management or Apps → Install APKs to install the saved file.",
+                        "Open Apps › Install apps › Files to install the saved file.",
                         14,
                         color = C.InkSecondary,
                         maxLines = 2,
@@ -1009,8 +1020,8 @@ private fun AboutTab() {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 DsIcon(Ic.Download, accent, 24.dp)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    T("SharkOS-CE helper (${AppUpdater.HELPER_PKG})", 20, FontWeight.SemiBold)
-                    T("Reopens SharkOS-CE by itself when the car wakes from standby", 14, color = C.InkMuted)
+                    T("Wake helper", 20, FontWeight.SemiBold)
+                    T("Reopens SharkOS-CE when the car wakes from sleep", 14, color = C.InkMuted)
                 }
                 Box(Modifier.clip(Shape10).background(hBg).padding(horizontal = 12.dp, vertical = 6.dp)) {
                     T(hText, 14, FontWeight.SemiBold, hFg)
@@ -1024,7 +1035,7 @@ private fun AboutTab() {
                         15, color = C.InkSecondary, maxLines = 3,
                     )
                     DButton(
-                        text = "Download & install SharkOS-CE helper",
+                        text = "Install the wake helper",
                         onClick = { updater.downloadHelper() },
                         style = BtnStyle.Primary,
                         height = 52.dp,
@@ -1042,7 +1053,7 @@ private fun AboutTab() {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     T("GitHub repository (owner/repo)", 16, FontWeight.Medium)
-                    T("Point to a fork or custom release repo if needed", 13, color = C.InkMuted)
+                    T("Where updates come from", 13, color = C.InkMuted)
                 }
                 TextBox(p.githubRepo, { p.githubRepo = it }, Modifier.width(360.dp))
                 DButton(
@@ -1057,11 +1068,13 @@ private fun AboutTab() {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     T("Auto-check on startup", 16, FontWeight.Medium)
-                    T("Checks GitHub Releases at most once every 6 hours when online", 13, color = C.InkMuted)
+                    T("At most every 6 hours", 13, color = C.InkMuted)
                 }
                 PillSwitch(p.autoCheckUpdates, { p.autoCheckUpdates = it })
             }
         }
+
+        com.sharkhome.launcher.ui.components.ReportCard()
 
         // App info
         Panel(Modifier.fillMaxWidth(), spacing = 12.dp) {

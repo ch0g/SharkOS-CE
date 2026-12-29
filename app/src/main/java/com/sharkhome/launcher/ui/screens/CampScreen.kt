@@ -64,7 +64,7 @@ fun CampScreen() {
     Column(Modifier.fillMaxSize().padding(start = 32.dp, end = 32.dp, top = 20.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             T("Camp", 32, FontWeight.Medium, modifier = Modifier.weight(1f))
-            if (on && CampMode.Step.DARK in steps) DButton("Dark screen", { CampMode.darken(ctx) }, height = 52.dp)
+            if (on && CampMode.Step.DARK in steps) DButton("Dark screen", { CampMode.darken(ctx) }, height = 68.dp)
             DButton(
                 when (state) {
                     CampMode.State.STARTING -> "Starting…"
@@ -76,7 +76,7 @@ fun CampScreen() {
                     if (busy) return@DButton
                     if (on) CampMode.stopAsync(ctx) else CampMode.startAsync(ctx) { refusal = it }
                 },
-                style = if (on) BtnStyle.Dark else BtnStyle.Primary, height = 52.dp, minWidth = 220.dp,
+                style = if (on) BtnStyle.Dark else BtnStyle.Primary, height = 68.dp, minWidth = 280.dp, textSize = 20,
             )
         }
         Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -87,7 +87,7 @@ fun CampScreen() {
                         T(if (on) "Camping" else "Ready to camp", 28, FontWeight.SemiBold)
                         T(
                             if (on) "Since ${clock(startedAt)}. Tap Stop camping, or move out of P, to finish."
-                            else "Keeps the ute powered in P with the screens dark and the lights down, then restores everything when you finish.",
+                            else "Stay in P. Everything you switch on here is put back when you stop.",
                             16, color = C.InkMuted, maxLines = 2,
                         )
                     }
@@ -106,7 +106,7 @@ fun CampScreen() {
             }
             DCard(Modifier.weight(1f).fillMaxHeight(), padding = 28.dp, spacing = 12.dp) {
                 Eyebrow("While camping")
-                T(if (on) "Stop camping to change these." else "Each of these is restored when you finish.", 15, color = C.InkMuted)
+                if (on) T("Stop camping to change these.", 15, color = C.InkMuted)
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     CampMode.Step.entries.forEach { step ->
                         val sel = step in steps

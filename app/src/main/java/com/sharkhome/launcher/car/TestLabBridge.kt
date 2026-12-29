@@ -19,6 +19,8 @@ import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.sharkhome.launcher.container
+import com.sharkhome.launcher.settings.AppTab
+import com.sharkhome.launcher.settings.whileOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -184,7 +186,9 @@ object TestLabBridge {
     private var appCtx: Context? = null
     private var clusterWm: WindowManager? = null
     private var clusterView: ClusterView? = null
-    private var clusterRoot: android.widget.FrameLayout? = null
+    /** The cluster window's root while the widgets are showing (the blind-spot view draws on it too). */
+    internal var clusterRoot: android.widget.FrameLayout? = null
+        private set
     private var nextAttachMs = 0L
 
     /** Called once at start-up: restores the choices and keeps the cluster window up and fed while it's switched on. */
@@ -213,7 +217,8 @@ object TestLabBridge {
         // The visible area is fixed at the size measured on the car (0.6.840 removed the calibration controls).
         _margins.value = ClusterMargins.DEFAULT
         feedJob?.cancel()
-        feedJob = scope.launch(kotlinx.coroutines.Dispatchers.Main) {
+        // Only while the Cluster tab is on; switching it off takes the widgets down ("Show on cluster" stays as it was).
+        feedJob = scope.whileOn(ctx.container.prefs, AppTab.CLUSTER, kotlinx.coroutines.Dispatchers.Main, onOff = { detach() }) {
             while (true) {
                 runCatching { tick() }.onFailure { Log.e(TAG, "cluster tick: $it") }
                 kotlinx.coroutines.delay(500)

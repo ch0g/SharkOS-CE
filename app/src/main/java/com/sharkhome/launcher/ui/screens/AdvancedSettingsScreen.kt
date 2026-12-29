@@ -76,14 +76,20 @@ fun AdvancedSettingsScreen(go: (Screen) -> Unit, part: Int = 0) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Txt(if (part == 0) "Startup controls" else "Startup memory", 32, FontWeight.Medium)
-        if (part == 0) Txt("Tick Remember on the settings BYD resets, and they are put back after every start.", 16, color = C.Text2)
+        Txt(if (part == 0) "Startup controls" else "Start-up", 32, FontWeight.Medium)
+        if (part == 0) Txt("BYD resets these every time the car starts. Tick Remember to have yours put back.", 16, color = C.Text2)
 
+        // The car takes 3 to 5 s to report these, so say that the tap was taken.
+        var sending by remember { mutableStateOf(setOf<String>()) }
+        fun remember(key: String, on: Boolean) {
+            if (!mem.setRemember(key, on)) Toast.makeText(ctx, "The car isn't reporting this setting yet. Try again in a moment.", Toast.LENGTH_SHORT).show()
+        }
         val cards = StartupMemory.ITEMS.filter { it.key !in StartupMemory.TRAFFIC_SIGN_KEYS }.map { item ->
             @Composable { m: Modifier ->
                 val r = readings[item.key]
                 val current = c.vehicle.labelFor(item.key, r?.raw)
                 val status = when {
+                    item.key in sending -> "Sending to the car…"
                     r?.raw == null -> "Not found on this car yet"
                     current != null -> current.replaceFirstChar { it.uppercase() }
                     else -> "Unknown value ${r?.raw}"
@@ -94,11 +100,12 @@ fun AdvancedSettingsScreen(go: (Screen) -> Unit, part: Int = 0) {
                     statusMuted = r?.raw == null,
                     note = listOfNotNull(results[item.key]?.message, item.note).joinToString(" · ").ifEmpty { null },
                     remembered = item.key in memory,
-                    onRemember = { mem.setRemember(item.key, it) },
+                    onRemember = { remember(item.key, it) },
                     buttons = item.options.map { opt ->
                         Triple(opt.replaceFirstChar { it.uppercase() }, current == opt) {
                             scope.launch {
-                                val res = mem.set(item.key, opt)
+                                sending = sending + item.key
+                                val res = try { mem.set(item.key, opt) } finally { sending = sending - item.key }
                                 Toast.makeText(ctx, res.message, Toast.LENGTH_SHORT).show()
                             }
                             Unit
@@ -113,17 +120,18 @@ fun AdvancedSettingsScreen(go: (Screen) -> Unit, part: Int = 0) {
             TrafficSignPanel(
                 items = StartupMemory.ITEMS.filter { it.key in StartupMemory.TRAFFIC_SIGN_KEYS }.sortedBy { StartupMemory.TRAFFIC_SIGN_KEYS.indexOf(it.key) },
                 currentOf = { k -> c.vehicle.labelFor(k, readings[k]?.raw) },
-                statusOf = { k -> val r = readings[k]; val cur = c.vehicle.labelFor(k, r?.raw); when { r?.raw == null -> "Not found on this car yet"; cur != null -> cur.replaceFirstChar { it.uppercase() }; else -> "Value ${r.raw}" } },
+                statusOf = { k -> val r = readings[k]; val cur = c.vehicle.labelFor(k, r?.raw); when { k in sending -> "Sending to the car…"; r?.raw == null -> "Not found on this car yet"; cur != null -> cur.replaceFirstChar { it.uppercase() }; else -> "Value ${r.raw}" } },
                 onSet = { k, o ->
                     scope.launch {
-                        val res = mem.set(k, o)
+                        sending = sending + k
+                        val res = try { mem.set(k, o) } finally { sending = sending - k }
                         if (k != StartupMemory.TRAFFIC_SIGN_KEYS.first()) mem.rememberAs(k, o)
                         Toast.makeText(ctx, res.message, Toast.LENGTH_SHORT).show()
                     }
                 },
                 onInit = { mem.ensureTrafficSignMemory() },
                 masterRemembered = StartupMemory.TRAFFIC_SIGN_KEYS.first() in memory,
-                onMasterRemember = { mem.setRemember(StartupMemory.TRAFFIC_SIGN_KEYS.first(), it) },
+                onMasterRemember = { remember(StartupMemory.TRAFFIC_SIGN_KEYS.first(), it) },
                 modifier = tileMod,
             )
         }
@@ -170,7 +178,7 @@ fun AdvancedSettingsScreen(go: (Screen) -> Unit, part: Int = 0) {
         if (part == 1) Panel(Modifier.fillMaxWidth(), spacing = 14.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Txt("Startup memory", 22, FontWeight.Medium)
+                    Txt("When the car starts", 22, FontWeight.Medium)
                     Txt(lastRun ?: "Ticked settings are restored each time the car starts.", 15, color = C.Text2)
                 }
                 SmallButton(if (running) "Restoring…" else "Restore now", { if (!running) mem.restoreAll("manual") }, primary = true)
@@ -188,8 +196,11 @@ fun AdvancedSettingsScreen(go: (Screen) -> Unit, part: Int = 0) {
             CheckRow("Start SharkOS-CE when the car starts", c.prefs.autoStart) {
                 c.prefs.autoStart = it
                 if (it) com.sharkhome.launcher.StartupService.start(ctx)
+                else ctx.stopService(android.content.Intent(ctx, com.sharkhome.launcher.StartupService::class.java))
             }
             CheckRow("Bring SharkOS-CE to the front after start-up", c.prefs.openOnStart) { c.prefs.openOnStart = it }
+            val reverseBack by com.sharkhome.launcher.system.ReverseReturn.enabled.collectAsState()
+            CheckRow("Come back to SharkOS-CE after BYD's reverse camera closes", reverseBack) { com.sharkhome.launcher.system.ReverseReturn.setEnabled(ctx, it) }
             // GitHub #9 / #10: BYD's Home key and its return-to-home after ~2 min idle both open the default Home app.
             val homeIntent = remember { android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME) }
             fun ourHome() = ctx.packageManager.resolveActivity(homeIntent, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
@@ -204,13 +215,13 @@ fun AdvancedSettingsScreen(go: (Screen) -> Unit, part: Int = 0) {
                     android.util.Log.e("SharkCar", "set home $target -> ${r?.exitCode} ${r?.output?.trim()} ourHome=$isHome")
                     homeNote = when {
                         isHome == want -> null
-                        r == null || !r.ok -> "Couldn't change the Home app: the app's adb connection isn't working (Settings › Install)."
+                        r == null || !r.ok -> "Couldn't change the Home app: the app's adb connection isn't working (Apps › Install apps)."
                         else -> "The head unit didn't accept the change."
                     }
                 }
             }
             homeNote?.let { Txt(it, 15, color = C.Warn) }
-            Txt("BYD's own home screen is still in the menu under BYD App List. Turn this off to make BYD's launcher the Home screen again.", 14, color = C.Text2, maxLines = 2)
+            Txt("BYD's own home screen is still in the menu under BYD apps. Turn this off to make BYD's launcher the Home screen again.", 14, color = C.Text2, maxLines = 2)
         }
 
         if (part == 1) Panel(Modifier.fillMaxWidth(), spacing = 10.dp) {
@@ -254,7 +265,8 @@ fun AdvancedSettingsScreen(go: (Screen) -> Unit, part: Int = 0) {
         }
 
         Txt(
-            "SharkOS-CE never changes a setting by itself: only what you tick Remember on is restored at start-up.",
+            if (part == 0) "The three speed-limit switches are always put back as you left them. Everything else only if you tick Remember."
+            else "SharkOS-CE only restores what you've ticked in Controls › Startup controls, plus the speed-limit switches there.",
             // An explanation, not a warning: a normal muted colour, so it doesn't read as an error.
             16, FontWeight.Normal, C.Text2, modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
         )
@@ -469,7 +481,7 @@ fun QuickSettingsScreen(go: (Screen) -> Unit = {}) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         com.sharkhome.launcher.ui.components.T("Quick controls", 30, FontWeight.Medium)
                         com.sharkhome.launcher.ui.components.T(
-                            "Hold any card or tap Edit layout to rearrange, resize or add controls.",
+                            "Hold a card to rearrange",
                             14,
                             color = C.InkMuted,
                             maxLines = 1,
@@ -479,14 +491,14 @@ fun QuickSettingsScreen(go: (Screen) -> Unit = {}) {
                         text = "Edit layout",
                         onClick = { QuickEdit.editing.value = true },
                         style = BtnStyle.Lightest,
-                        height = 46.dp,
+                        height = 52.dp,
                         textSize = 15,
                     )
                     com.sharkhome.launcher.ui.components.DButton(
                         text = when {
-                            adbBusy -> "Enabling USB Debugging…"
-                            adbOn -> "USB Debugging · ON"
-                            else -> "Turn on USB Debugging"
+                            adbBusy -> "Turning on…"
+                            adbOn -> "USB debugging on"
+                            else -> "Turn on USB debugging"
                         },
                         onClick = {
                             if (adbBusy) return@DButton
@@ -562,7 +574,7 @@ fun QuickSettingsScreen(go: (Screen) -> Unit = {}) {
                     picker = false
                 },
                 onClose = { picker = false },
-                types = QUICK_WIDGET_TYPES,
+                allTypes = QUICK_WIDGET_TYPES,
                 title = "Add a control",
                 addedText = "Already on Quick controls",
                 previewContent = { spec, m -> renderWidget(spec, m, true) },
@@ -626,7 +638,7 @@ private fun QuickTogglesCard(
 
     if (tiles.isEmpty()) {
         com.sharkhome.launcher.ui.components.DCard(modifier, padding = 16.dp) {
-            com.sharkhome.launcher.ui.components.T("No toggles selected — tap ⚙ Options in Edit layout.", 16, color = C.InkMuted)
+            com.sharkhome.launcher.ui.components.T("No toggles selected: choose some under Edit layout, Options.", 16, color = C.InkMuted)
         }
         return
     }
@@ -672,8 +684,8 @@ private fun QuickTogglesCard(
                                 com.sharkhome.launcher.ui.components.DsIcon(t.icon, if (t.on || t.alertWhenOff) fg else C.InkSecondary, 28.dp)
                                 Box(Modifier.weight(1f))
                                 com.sharkhome.launcher.ui.components.T(
-                                    if (t.on) "ON" else "OFF",
-                                    12,
+                                    if (t.on) "On" else "Off",
+                                    15,
                                     FontWeight.SemiBold,
                                     if (t.on || t.alertWhenOff) fg else C.InkMuted,
                                 )
@@ -784,12 +796,12 @@ private fun QuickBatteryHoldCard(
             com.sharkhome.launcher.ui.components.DsIcon(com.sharkhome.launcher.ui.components.Ic.SocHold, accent, 24.dp)
             Column(Modifier.weight(1f)) {
                 com.sharkhome.launcher.ui.components.T("Battery hold target", 20, FontWeight.SemiBold)
-                com.sharkhome.launcher.ui.components.T("Charge kept in HEV mode (25–70 %)", 12, color = C.InkMuted, maxLines = 1)
+                com.sharkhome.launcher.ui.components.T("Charge kept in HEV, 25 to 70 %", 14, color = C.InkMuted, maxLines = 1)
             }
             if (car.available("energy.socSave")) {
                 val on = car.on("energy.socSave")
                 com.sharkhome.launcher.ui.components.DButton(
-                    if (on) "Hold · ON" else "Hold · OFF",
+                    if (on) "Hold on" else "Hold off",
                     { car.toggle("energy.socSave") },
                     selected = on,
                     height = 40.dp,
@@ -820,15 +832,15 @@ private fun QuickBatteryHoldCard(
         com.sharkhome.launcher.ui.components.ThinBar(target?.let { (it / 100).toFloat() }, color = accent, height = 5.dp)
         if (spec.shows("stats") && spec.h >= 3) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                com.sharkhome.launcher.ui.components.LabelValue("Driving", car.n("energy.drivePct50km").fmt(0, " %"), Modifier.weight(1f), valueSize = 16, labelSize = 11)
-                com.sharkhome.launcher.ui.components.LabelValue("A/C", car.n("energy.acPct50km").fmt(0, " %"), Modifier.weight(1f), valueSize = 16, labelSize = 11)
-                com.sharkhome.launcher.ui.components.LabelValue("Other", car.n("energy.auxPct50km").fmt(0, " %"), Modifier.weight(1f), valueSize = 16, labelSize = 11)
+                com.sharkhome.launcher.ui.components.LabelValue("Driving", car.n("energy.drivePct50km").fmt(0, " %"), Modifier.weight(1f), valueSize = 17, labelSize = 14)
+                com.sharkhome.launcher.ui.components.LabelValue("A/C", car.n("energy.acPct50km").fmt(0, " %"), Modifier.weight(1f), valueSize = 17, labelSize = 14)
+                com.sharkhome.launcher.ui.components.LabelValue("Other", car.n("energy.auxPct50km").fmt(0, " %"), Modifier.weight(1f), valueSize = 17, labelSize = 14)
             }
             com.sharkhome.launcher.ui.components.Hairline()
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                com.sharkhome.launcher.ui.components.LabelValue("HV battery", car.n("vehicle.batteryPct").fmt(0, " %"), Modifier.weight(1f), valueSize = 16, labelSize = 11)
-                com.sharkhome.launcher.ui.components.LabelValue("12V", car.n("battery.voltage").fmt(1, " V"), Modifier.weight(1f), valueSize = 16, labelSize = 11)
-                com.sharkhome.launcher.ui.components.LabelValue("Health", car.n("vehicle.batteryHealth").fmt(0, " %"), Modifier.weight(1f), valueSize = 16, labelSize = 11)
+                com.sharkhome.launcher.ui.components.LabelValue("HV battery", car.n("vehicle.batteryPct").fmt(0, " %"), Modifier.weight(1f), valueSize = 17, labelSize = 14)
+                com.sharkhome.launcher.ui.components.LabelValue("12V", car.n("battery.voltage").fmt(1, " V"), Modifier.weight(1f), valueSize = 17, labelSize = 14)
+                com.sharkhome.launcher.ui.components.LabelValue("Health", car.n("vehicle.batteryHealth").fmt(0, " %"), Modifier.weight(1f), valueSize = 17, labelSize = 14)
             }
         }
     }
@@ -933,9 +945,9 @@ fun BydSettingsScreen() {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 com.sharkhome.launcher.ui.components.T("BYD settings", 32, FontWeight.Medium)
-                com.sharkhome.launcher.ui.components.T("Direct controls verified against the Shark 6 ECU. Changes are read back from the car.", 15, color = C.InkMuted)
+                com.sharkhome.launcher.ui.components.T("BYD's own vehicle settings, without the menus", 15, color = C.InkMuted)
             }
-            lastWrite?.let { w ->
+            lastWrite?.takeIf { System.currentTimeMillis() - it.at < 8000 }?.let { w ->
                 com.sharkhome.launcher.ui.components.T(
                     if (w.confirmed) "Confirmed by car" else w.message,
                     15,
@@ -949,17 +961,17 @@ fun BydSettingsScreen() {
             // Left column: Drive/Energy Memory + Locks, Windows, Wipers & Lights
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 com.sharkhome.launcher.ui.components.DCard(Modifier.fillMaxWidth(), spacing = 12.dp) {
-                    com.sharkhome.launcher.ui.components.Eyebrow("Drive & energy memory")
+                    com.sharkhome.launcher.ui.components.Eyebrow("Kept after a restart")
                     BydSwitchRow(
-                        title = "SAVE mode memory",
-                        subtitle = "Keep SOC hold state across restarts",
+                        title = "Save mode",
+                        subtitle = "Keep the battery hold as you left it",
                         car = car,
                         key = "energy.saveMemory",
                     )
                     com.sharkhome.launcher.ui.components.Hairline()
                     BydSwitchRow(
-                        title = "SPORT mode memory",
-                        subtitle = "Keep Sport drive mode across restarts",
+                        title = "Sport mode",
+                        subtitle = "Stay in Sport next time",
                         car = car,
                         key = "energy.sportMemory",
                     )
@@ -967,7 +979,7 @@ fun BydSettingsScreen() {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             com.sharkhome.launcher.ui.components.T("Smart / scheduled charging", 18, FontWeight.Medium)
-                            com.sharkhome.launcher.ui.components.T("Set charge windows and target SOC in BYD Smart Charging", 14, color = C.InkMuted)
+                            com.sharkhome.launcher.ui.components.T("Charge times and limit, in BYD's app", 14, color = C.InkMuted)
                         }
                         com.sharkhome.launcher.ui.components.DButton(
                             "Open Smart Charging",
@@ -979,38 +991,38 @@ fun BydSettingsScreen() {
                 }
 
                 com.sharkhome.launcher.ui.components.DCard(Modifier.fillMaxWidth(), spacing = 12.dp) {
-                    com.sharkhome.launcher.ui.components.Eyebrow("Locks, windows & wipers")
+                    com.sharkhome.launcher.ui.components.Eyebrow("Locks, windows and wipers")
                     BydSwitchRow(
                         title = "Auto lock while driving",
-                        subtitle = "Lock doors automatically at speed",
+                        subtitle = "Locks the doors once you're moving",
                         car = car,
                         key = "locks.autoLock",
                     )
                     com.sharkhome.launcher.ui.components.Hairline()
                     BydSwitchRow(
                         title = "Auto close windows in rain",
-                        subtitle = "Raise windows automatically when rain is detected",
+                        subtitle = "Closes the windows if it rains",
                         car = car,
                         key = "locks.rainCloseWindows",
                     )
                     com.sharkhome.launcher.ui.components.Hairline()
                     BydSwitchRow(
                         title = "Auto close windows on lock",
-                        subtitle = "Close open windows automatically after locking the car",
+                        subtitle = "Closes the windows when you lock up",
                         car = car,
                         key = "locks.lockCloseWindows",
                     )
                     com.sharkhome.launcher.ui.components.Hairline()
                     BydSwitchRow(
                         title = "Auto rain wiper",
-                        subtitle = "Automatic front wiper rain sensing",
+                        subtitle = "Wipers start by themselves in rain",
                         car = car,
                         key = "vehicle.autoWiper",
                     )
                     com.sharkhome.launcher.ui.components.Hairline()
                     BydSwitchRow(
                         title = "Intelligent courtesy light",
-                        subtitle = "Welcome lighting when approaching or unlocking",
+                        subtitle = "Lights up as you walk to the ute",
                         car = car,
                         key = "light.courtesyLight",
                     )
@@ -1020,24 +1032,24 @@ fun BydSettingsScreen() {
             // Right column: Head-Up Display (HUD)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 com.sharkhome.launcher.ui.components.DCard(Modifier.fillMaxWidth(), spacing = 12.dp) {
-                    com.sharkhome.launcher.ui.components.Eyebrow("Head-up display (HUD)")
+                    com.sharkhome.launcher.ui.components.Eyebrow("Windscreen")
                     BydSwitchRow(
-                        title = "HUD master",
-                        subtitle = "Windshield head-up projection",
+                        title = "Head-up display",
+                        subtitle = "Speed and guidance on the windscreen",
                         car = car,
                         key = "advanced.hud",
                     )
                     com.sharkhome.launcher.ui.components.Hairline()
                     BydSwitchRow(
                         title = "Snow mode",
-                        subtitle = "High-contrast blue/orange HUD palette",
+                        subtitle = "Blue and orange, easier to see on white",
                         car = car,
                         key = "advanced.hudSnow",
                     )
                     com.sharkhome.launcher.ui.components.Hairline()
                     BydStepperRow(
                         title = "Height",
-                        subtitle = "Vertical projection position (−10 to +10)",
+                        subtitle = "Move the picture up or down",
                         value = car.n("hud.height"),
                         min = -10.0,
                         max = 10.0,
@@ -1047,7 +1059,7 @@ fun BydSettingsScreen() {
                     com.sharkhome.launcher.ui.components.Hairline()
                     BydStepperRow(
                         title = "Brightness",
-                        subtitle = "Display luminance level (1 to 11)",
+                        subtitle = "1 to 11",
                         value = car.n("hud.brightness"),
                         min = 1.0,
                         max = 11.0,
@@ -1057,7 +1069,7 @@ fun BydSettingsScreen() {
                     com.sharkhome.launcher.ui.components.Hairline()
                     BydStepperRow(
                         title = "Angle",
-                        subtitle = "Horizon tilt adjustment (−5° to +5°)",
+                        subtitle = "Level the picture",
                         value = car.n("hud.angle"),
                         min = -5.0,
                         max = 5.0,
@@ -1223,10 +1235,10 @@ private fun SettingCard(
 private fun Checkbox(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.height(52.dp).clip(Shape10).clickable { onChange(!on) }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(
-            Modifier.size(24.dp).clip(Shape10).background(if (on) LocalAccent.current else C.Seg).border(1.dp, C.Text2, Shape10),
+            Modifier.size(32.dp).clip(Shape10).background(if (on) LocalAccent.current else C.Seg).border(1.dp, C.Text2, Shape10),
             contentAlignment = Alignment.Center,
-        ) { if (on) Icon(Icons.Rounded.Check, null, tint = C.OnAccent, modifier = Modifier.size(18.dp)) }
-        Txt(label, 15)
+        ) { if (on) Icon(Icons.Rounded.Check, null, tint = C.OnAccent, modifier = Modifier.size(24.dp)) }
+        Txt(label, 16)
     }
 }
 
@@ -1286,7 +1298,7 @@ private fun TrafficSignPanel(
             items.drop(1).forEach { item ->
                 val on = currentOf(item.key) == "on"
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Txt(item.title.removePrefix("Intelligent "), 14, modifier = Modifier.weight(1f), maxLines = 2)
+                    Txt(when (item.key) { "advanced.speedLimitWarning" -> "Limit warning"; "advanced.speedLimitControl" -> "Limit control"; else -> "Limit change tone" }, 16, modifier = Modifier.weight(1f), maxLines = 2)
                     com.sharkhome.launcher.ui.components.PillSwitch(on, { onSet(item.key, if (it) "on" else "off") })
                 }
             }

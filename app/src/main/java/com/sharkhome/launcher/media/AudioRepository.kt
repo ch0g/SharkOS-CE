@@ -106,6 +106,9 @@ class AudioRepository(
     val bass: StateFlow<BassState> = _bass
     private var bassBoost: BassBoost? = null
 
+    /** The 10-band equaliser on the media card (see GraphicEq). */
+    val graphicEq = GraphicEq(ctx)
+
     init {
         initCarAudio()
         setupObservers()
@@ -339,6 +342,7 @@ class AudioRepository(
     }
 
     fun initEq() {
+        graphicEq.start()
         initBass()
         if (equalizer != null) return
         try {

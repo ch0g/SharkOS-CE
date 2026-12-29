@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.lifecycleScope
+import com.sharkhome.launcher.settings.AppTab
 import com.sharkhome.launcher.ui.C
 import com.sharkhome.launcher.ui.DesignCanvas
 import com.sharkhome.launcher.ui.SharkTheme
@@ -103,6 +104,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        com.sharkhome.launcher.system.ReverseReturn.uiResumed(true)
         applyImmersiveMode()
         val c = container
         c.media.start()
@@ -110,6 +112,11 @@ class MainActivity : ComponentActivity() {
         c.motion.start()
         c.updater.checkIfStale()
         lifecycleScope.launch { c.apps.refresh() }
+    }
+
+    override fun onPause() {
+        com.sharkhome.launcher.system.ReverseReturn.uiResumed(false)
+        super.onPause()
     }
 
     override fun onStart() {
@@ -126,7 +133,9 @@ class MainActivity : ComponentActivity() {
         c.vehicle.uiVisible = false
         c.media.uiVisible = false
         c.homeAssistant.uiVisible = false
-        c.motion.stop()
+        // The home camera needs to know where the ute is behind other apps too.
+        val homeCam = c.prefs.tabOn(AppTab.CLUSTER) && com.sharkhome.launcher.car.HomeCamera.enabled.value
+        if (!homeCam) c.motion.stop()
         super.onStop()
     }
 
@@ -169,14 +178,32 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** The tab [s] belongs to, or null for the ones that are always there. */
+private fun screenTab(s: Screen): AppTab? = when (s) {
+    Screen.CLIMATE -> AppTab.CLIMATE
+    Screen.QUICK_SETTINGS, Screen.ADVANCED_SETTINGS -> AppTab.CONTROLS
+    Screen.OFFROAD, Screen.GAUGES -> AppTab.DRIVE
+    Screen.CLUSTER -> AppTab.CLUSTER
+    Screen.CAMP -> AppTab.CAMP
+    Screen.APPS, Screen.INSTALL -> AppTab.APPS
+    Screen.VEHICLE -> AppTab.CAR
+    Screen.DASHCAM -> AppTab.DASHCAM
+    Screen.HA_TAB, Screen.HOME_ASSISTANT -> AppTab.HOME_ASSISTANT
+    Screen.DASHBOARD, Screen.SETTINGS, Screen.UTILITIES, Screen.EXPLORER -> null
+}
+
+private fun tabOffToast(ctx: android.content.Context, tab: AppTab) =
+    android.widget.Toast.makeText(ctx, "${tab.label} is off. Turn it on in Settings › Tabs.", android.widget.Toast.LENGTH_SHORT).show()
+
 @Composable
 private fun App(
     homePresses: MutableStateFlow<Int>,
     openRoute: MutableStateFlow<Pair<Int, String>?>,
     onFullScreenChanged: (Boolean) -> Unit,
 ) {
-    val c = LocalContext.current.container
-    val tick = prefsTick()
+    val ctx = LocalContext.current
+    val c = ctx.container
+    prefsTick()
     val defaultScreen = Screen.DASHBOARD
     var screen by rememberSaveable { mutableStateOf(defaultScreen) }
     var drawerOpen by remember { mutableStateOf(false) }
@@ -185,12 +212,11 @@ private fun App(
     var driveTab by rememberSaveable { mutableStateOf(0) }
     var clusterTab by rememberSaveable { mutableStateOf(0) }
     var settingsTab by rememberSaveable { mutableStateOf(0) }
+    var appsTab by rememberSaveable { mutableStateOf(0) }
     var routeNonce by remember { mutableStateOf(0) }
     var haDetailEntityId by remember { mutableStateOf<String?>(null) }
     val home by homePresses.collectAsState()
     val routeEvent by openRoute.collectAsState()
-    val haEntities by c.homeAssistant.entities.collectAsState()
-    val haStatus by c.homeAssistant.status.collectAsState()
 
     LaunchedEffect(c.prefs.fullScreenMode) {
         onFullScreenChanged(c.prefs.fullScreenMode)
@@ -246,29 +272,32 @@ private fun App(
             "gauges" -> { driveTab = 2; screen = Screen.GAUGES }
             "cluster" -> { clusterTab = if (arg == "1" || arg == "advanced") 1 else 0; screen = Screen.CLUSTER }
             "camp" -> screen = Screen.CAMP
-            "apps" -> screen = Screen.APPS
+            "apps" -> { appsTab = if (arg == "1" || arg == "install") 1 else 0; screen = Screen.APPS }
+            "setup" -> { c.prefs.setupDone = false; return@LaunchedEffect }
             "car", "vehicle" -> screen = Screen.VEHICLE
             "dashcam" -> screen = Screen.DASHCAM
             "explorer" -> screen = Screen.EXPLORER
             "test" -> { settingsTab = 5; screen = Screen.SETTINGS }
             "ha", "homeassistant" -> { settingsTab = 7; screen = Screen.SETTINGS }
             "ha-tab", "hatab", "ha_tab", "home-assistant-tab" -> screen = Screen.HA_TAB
-            "settings" -> {
+            "settings" -> if (arg == "install") { appsTab = 1; screen = Screen.APPS } else {
                 settingsTab = when (arg) {
                     "0", "display" -> 0
                     "1", "permissions", "adb" -> 1
-                    "2", "install" -> 2
+                    "2", "tabs" -> 2
                     "3", "startup" -> 3
                     "4", "diagnostics", "diag" -> 4
                     "5", "test" -> 5
                     "6", "updates", "about" -> 6
                     "7", "ha", "homeassistant" -> 7
-                    else -> arg?.toIntOrNull()?.coerceIn(0, 7) ?: 0
+                    "8", "phone" -> 8
+                    else -> arg?.toIntOrNull()?.coerceIn(0, 8) ?: 0
                 }
                 screen = Screen.SETTINGS
             }
             else -> return@LaunchedEffect
         }
+        screenTab(screen)?.let { if (!c.prefs.tabOn(it)) { tabOffToast(ctx, it); screen = defaultScreen } }
         routeNonce++
         android.util.Log.e("SharkCar", "ADB_TEST open route=$route -> screen=$screen tabs=($controlsTab,$driveTab,$settingsTab)")
     }
@@ -279,9 +308,10 @@ private fun App(
         else screen = defaultScreen
     }
 
-    val ctx = LocalContext.current
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { c.motion.start() }
-    LaunchedEffect(Unit) {
+    // After the setup wizard, which says what they are for.
+    LaunchedEffect(c.prefs.setupDone) {
+        if (!c.prefs.setupDone) return@LaunchedEffect
         // One Allow-dialog round grants everything a USB install can get without adb or a PC: the BYDAUTO_* car
         // permissions are "normal" and already granted at install, so only the dangerous ones (location, phone
         // state, car energy…) are left, and those are exactly what this standard request shows a dialog for.
@@ -305,7 +335,11 @@ private fun App(
         }
     }
 
-    val go: (Screen) -> Unit = { target ->
+    // The open tab was switched off in Settings › Tabs or the wizard.
+    LaunchedEffect(c.prefs.disabledTabs) { if (screenTab(screen)?.let { !c.prefs.tabOn(it) } == true) screen = defaultScreen }
+
+    val go: (Screen) -> Unit = go@{ target ->
+        screenTab(target)?.let { if (!c.prefs.tabOn(it)) { tabOffToast(ctx, it); return@go } }
         if (target != Screen.DASHBOARD) com.sharkhome.launcher.ui.screens.HomeEdit.editing.value = false
         if (target != Screen.QUICK_SETTINGS) com.sharkhome.launcher.ui.screens.QuickEdit.editing.value = false
         when (target) {
@@ -316,7 +350,8 @@ private fun App(
             Screen.ADVANCED_SETTINGS -> { controlsTab = 1; routeNonce++; screen = Screen.QUICK_SETTINGS }
             Screen.SETTINGS -> { settingsTab = 0; routeNonce++; screen = Screen.SETTINGS }
             Screen.UTILITIES -> { settingsTab = 1; routeNonce++; screen = Screen.SETTINGS }
-            Screen.INSTALL -> { settingsTab = 2; routeNonce++; screen = Screen.SETTINGS }
+            Screen.APPS -> { appsTab = 0; routeNonce++; screen = Screen.APPS }
+            Screen.INSTALL -> { appsTab = 1; routeNonce++; screen = Screen.APPS }
             Screen.HOME_ASSISTANT -> { settingsTab = 7; routeNonce++; screen = Screen.SETTINGS }
             else -> screen = target
         }
@@ -332,6 +367,10 @@ private fun App(
 
     SharkTheme(accent = Color(c.prefs.accent), dark = dark, shark = c.prefs.themeMode == "shark") {
         DesignCanvas(com.sharkhome.launcher.ui.FontScales[c.prefs.fontSize]) {
+            if (!c.prefs.setupDone) {
+                com.sharkhome.launcher.ui.screens.SetupWizard()
+                return@DesignCanvas
+            }
             Column(Modifier.fillMaxSize().background(C.Surface)) {
                 // BYD's own status bar is visible when not full screen, so ours would be a duplicate.
                 if (c.prefs.fullScreenMode) StatusHeader(car, onOpenPanel = { panelOpen = true })
@@ -350,14 +389,14 @@ private fun App(
                             )
                             Screen.CLIMATE -> ClimateScreen(go)
                             Screen.QUICK_SETTINGS, Screen.ADVANCED_SETTINGS -> key(routeNonce) { ControlsScreen(go, controlsTab) }
-                            Screen.APPS -> AppsScreen()
+                            Screen.APPS, Screen.INSTALL -> key(routeNonce) { AppsScreen(appsTab) }
                             Screen.VEHICLE -> CarScreen()
                             Screen.DASHCAM -> DashCamScreen()
                             Screen.HA_TAB -> HomeAssistantTabScreen(
                                 onOpenSettings = { go(Screen.HOME_ASSISTANT) },
                                 onOpenEntityDetail = { haDetailEntityId = it },
                             )
-                            Screen.SETTINGS, Screen.UTILITIES, Screen.INSTALL, Screen.HOME_ASSISTANT -> key(routeNonce) { SettingsScreen(go, settingsTab) }
+                            Screen.SETTINGS, Screen.UTILITIES, Screen.HOME_ASSISTANT -> key(routeNonce) { SettingsScreen(go, settingsTab) }
                             Screen.OFFROAD, Screen.GAUGES -> key(routeNonce) { OffRoadScreen(initialTab = driveTab) }
                             Screen.CLUSTER -> key(routeNonce) { com.sharkhome.launcher.ui.screens.ClusterScreen(initialTab = clusterTab) }
                             Screen.CAMP -> com.sharkhome.launcher.ui.screens.CampScreen()
@@ -418,6 +457,8 @@ private fun App(
             // Camp's dark screen covers everything (drawer and dialogs too) until it's tapped.
             com.sharkhome.launcher.ui.screens.CampDarkScreen(onWake = { go(Screen.CAMP) })
             haDetailEntityId?.let { detailId ->
+                val haEntities by c.homeAssistant.entities.collectAsState()
+                val haStatus by c.homeAssistant.status.collectAsState()
                 val detailEntity = haEntities[detailId]
                 if (detailEntity == null) {
                     haDetailEntityId = null

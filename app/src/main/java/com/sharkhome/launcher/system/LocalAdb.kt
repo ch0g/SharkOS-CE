@@ -24,6 +24,9 @@ class LocalAdb(private val ctx: Context) {
         val ok get() = exitCode == 0
     }
 
+    /** True during the very first setup: connecting would put Android's "Allow USB debugging?" on top of the wizard. */
+    @Volatile var holdOff: () -> Boolean = { false }
+
     enum class State { DISCONNECTED, CONNECTING, CONNECTED, FAILED }
 
     private val _state = MutableStateFlow(State.DISCONNECTED)
@@ -64,6 +67,7 @@ class LocalAdb(private val ctx: Context) {
 
     /** Runs [command] in `adb shell`. Reconnects once if the connection dropped. */
     suspend fun shell(command: String): Result = withContext(Dispatchers.IO) {
+        if (holdOff()) throw java.io.IOException("Setup isn't finished yet")
         lock.withLock {
             var lastError: Throwable? = null
             repeat(2) {

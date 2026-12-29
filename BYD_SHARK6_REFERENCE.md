@@ -132,7 +132,7 @@ Without both `_GET` and `_SET` permissions, `BYDAuto*Device` setters silently fa
 | **A/C Compressor** | `caradapter.hvac.getAcCompressorMode()` (`0` = Off, `1` = On)<br>*(Note: `getAcCompressorState` is an empty stub)* | **On**: `bydauto.ac.BYDAutoAcDevice.setAcCompressorMode(0, 1)` (after `start(0)`)<br>**Off**: `setAcCompressorMode(0, 2)` or `stop(0)` |
 | **Auto Mode** *(verified 7 Nov)* | `caradapter.hvac.getAcControlMode()` (`2` = Auto, `1` = Manual)<br>*(`BYDAutoAcDevice.getAcControlMode()` translates to `0` = Auto, `1` = Manual)* | `caradapter.hvac.setAcControlMode(device, mode)` — **two args**, `2` = Auto, `1` = Manual. There is no one-arg setter. Changing airflow drops to Manual. |
 | **Temperature (Driver / Passenger)** | `caradapter.hvac.getTempratureMain()` / `getTempratureDeputy()` (`17..32` integer °C)<br>`bydauto.ac.BYDAutoAcDevice.getTemprature(int area)` (`1` = Driver, `2` = Passenger) | `caradapter.hvac.setAcTemperatureMain(int)` / `setAcTemperatureDeputy(int)` (`17..32` integer °C)<br>*(Note: BYD Shark 6 HVAC uses 1°C integer steps `17..32`, NOT `0.5°C` floats)* |
-| **Fan Speed (`0..7`)** | `caradapter.hvac.getAcWindLevel()` (`0..7`) | `caradapter.hvac.setAcWindLevel(int)` / `bydauto.ac.BYDAutoAcDevice.setAcWindLevel(0, int)` |
+| **Fan Speed (`0..7`)** | `caradapter.hvac.getAcWindLevel()` (`0..7`) | `caradapter.hvac.setAcWindLevel(0, int)` (two arguments only) / `bydauto.ac.BYDAutoAcDevice.setAcWindLevel(0, int)` |
 | **Airflow Mode** *(verified 7 Nov)* | `bydauto.ac.BYDAutoAcDevice.getAcWindMode()` (`1` = Face, `2` = Face+Feet, `3` = Feet, `4` = Feet+Windscreen, `6` = Face+Feet+Windscreen) | `bydauto.ac.BYDAutoAcDevice.setAcWindMode(0, int)` (passes straight through to `HvacAdapterManager.setAcWindMode(device, mode)`) |
 | **Recirculate** | `caradapter.hvac.getAcCycleMode()` (`2` = Recirc, `1` = Fresh; corrected 21 Nov 2026, checked against BYD's climate screen icon) | `bydauto.ac.BYDAutoAcDevice.setAcCycleMode(0, mode)` (`1` = Recirc, `0` = Fresh; an earlier entry had these inverted). The caradapter setter is two-arg only and uses different codes. |
 | **Max Cooling** | `caradapter.hvac.getAcMaxCoolingState()` (`1` = On, `2` = Off) | `caradapter.hvac.setAcMaxCoolingState(int)` (`1` = On, `2` = Off) |
@@ -261,7 +261,7 @@ On the BYD Shark 6 (DiLink 5.0), ThunderSoft's Android Auto (`com.ts.androidauto
 
 ### Newly Verified Read/Write BYD Settings (20 Nov 2026, live read-back confirmed)
 
-All 12 signals below were verified live on the car (`192.168.50.159:5555`, ACC off, parked) with `confirmed=true` in both directions and restored (proof: `.claude/proof/0.6.774/readback-byd-settings.txt`):
+All 12 signals below were verified live on the car (ACC off, parked) with `confirmed=true` in both directions and restored:
 - **Energy / Mode Memory** (`bydauto.energy.BYDAutoEnergyDevice`, `1` = On, `2` = Off; `0` ignored):
   - `energy.saveMemory`: `getMemoryElectricState()` / `setMemoryElectricState(int)`
   - `energy.sportMemory`: `getMemorySportState()` / `setMemorySportState(int)`
@@ -278,6 +278,7 @@ All 12 signals below were verified live on the car (`192.168.50.159:5555`, ACC o
   - `hud.angle`: `BYDAutoSettingDevice.getHudRotationAngle()` / `setHudRotationAngle(int)` — raw `1..11` maps to UI `-5°..+5°` (raw `6` = `0°`, offset `-6`).
   - `hud.adas`: `caradapter.setting.getHudDisplayContentDriver()` / `setHudDisplayContentDriver(int)` — `1` = On, `2` = Off.
   - `hud.navi`: `caradapter.setting.getHudDisplayContentNavigation()` / `setHudDisplayContentNavigation(int)` — `1` = On, `2` = Off.
+  - `advanced.hudSnow` (HUD mode): `BYDAutoSettingDevice.getHudMode()` / `setHudMode(int)` — `1` = Classic, `2` = Snow, `3` = Sand (BYD writes the mode button position + 1). Before v0.7.102 SharkOS-CE had this inverted, so "Snow off" put the HUD into Snow mode and stopped its automatic brightness.
 - **Trip Odometers (read-only verified)**:
   - `trip.aKm`: `caradapter.general.getMileageNumberOne()` (`6975.4 km` on 20 Nov 2026)
   - `trip.bKm`: `caradapter.general.getMileageNumberTwo()` (`7784.2 km` on 20 Nov 2026)
@@ -408,3 +409,11 @@ Source: `/product/app/BydVoice/BydVoice.apk` (`com.byd.vrassistant`), classes `c
 - **Mobile data toggle (decoded from `BydCarSystemUI` `NetworkControllerImpl.setMobileDataEnabled`, 22 Nov 2026; NOT YET VERIFIED ON THE CAR):** BYD's Cellular Data quick-settings tile writes `Settings.Global` key `persist.mobile.network.switch` (inverted: `"0"` = ON, `"1"` = OFF), while `OtaSdkManager` (`OtaTsUpdateService`) also exposes `setMobileNetworkState(boolean)` / `enableSimcardNetwork(int)`. That is why `svc data` / `TelephonyManager` had no effect.
 
 Full write-up and how to use it: [docs/BYD_VOICE_ASSISTANT.md](docs/BYD_VOICE_ASSISTANT.md).
+
+
+## Wallpaper behind BYD's home screen (verified on the car 29 Dec 2026, Android 11)
+
+- BYD's choice is row `_id=1` of `content://com.byd.automultipletheme.ContentProvider/external` (needs `com.byd.automultipletheme.Permission.read`/`.write`, both normal): `wallpaper_type` 1 = photo carousel, 2 = animated (`res_id`, this car 100000013), 15 = time of day. Inserting the row makes BYD's launcher apply it.
+- `WallpaperManager.setStream/setBitmap` from a normal app fails: SELinux denies `wallpaper_orig` to `untrusted_app`. It is reported as `DeadSystemException` (nothing died) and leaves a blank wallpaper. BYD's album (`com.byd.auto_photo`) can do it because it is a platform app.
+- Works: the adb shell holds SET_WALLPAPER_COMPONENT, so `service call wallpaper 3 i32 1 s16 <package> s16 <WallpaperService class>` selects a live wallpaper from any app. Force-stopping that app drops it, so it is selected again at start.
+- In `dumpsys wallpaper`, read `mWallpaperComponent`, not the first line (`mImageWallpaper` is always there).

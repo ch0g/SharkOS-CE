@@ -99,7 +99,7 @@ fun ExplorerScreen() {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {
                 Txt("Car explorer", 30, FontWeight.Medium)
-                Txt("Every reading the car gives the app, live. It only reads: it never changes anything in the car. $status", 15, color = C.Text2, maxLines = 2)
+                Txt("Live readings from the car. Nothing here changes a setting. $status", 15, color = C.Text2, maxLines = 2)
             }
             Box(
                 Modifier.height(52.dp).clip(Shape10).background(if (recording) C.Red else C.Raised)

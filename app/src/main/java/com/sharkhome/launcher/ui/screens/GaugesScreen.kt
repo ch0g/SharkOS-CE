@@ -105,7 +105,8 @@ val ALL_GAUGES = listOf(
     },
     GaugeDef("discharge_power", "V2L Discharge", "kW", 0.0, 6.0, decimals = 2, customColor = Color(0xFF3E6AE1)) { car, _ ->
         val plugged = (car.n("vehicle.chargingGun") ?: 0.0) > 0.0
-        if (plugged) car.n("vehicle.dischargePower") else 0.0
+        // The car reads about 4.3 kW here with nothing connected, so below 5 kW it can't be told from idle: show "—".
+        if (plugged) car.n("vehicle.dischargePower")?.takeIf { it in 5.0..20.0 } else 0.0
     },
     GaugeDef("tyre_fl", "Front Left Tyre", "psi", 20.0, 50.0) { car, _ -> car.n("tyre.fl") },
     GaugeDef("tyre_fr", "Front Right Tyre", "psi", 20.0, 50.0) { car, _ -> car.n("tyre.fr") },
@@ -123,7 +124,7 @@ val ALL_GAUGES = listOf(
     GaugeDef("range", "Combined Range", "km", 0.0, 1100.0) { car, _ ->
         car.n("vehicle.rangeKm") ?: listOfNotNull(car.n("vehicle.evRangeKm"), car.n("vehicle.fuelRangeKm")).takeIf { it.isNotEmpty() }?.sum()
     },
-    GaugeDef("ext_range", "Extended Range (65L)", "km", 0.0, 1200.0, customColor = C.Amber) { car, _ ->
+    GaugeDef("ext_range", "Range with reserve", "km", 0.0, 1200.0, customColor = C.Amber) { car, _ ->
         val ev = car.n("vehicle.evRangeKm") ?: 0.0
         val fuelPct = car.n("vehicle.fuelPct") ?: return@GaugeDef car.n("vehicle.rangeKm")
         val avgL100 = (car.n("vehicle.fuelAvg") ?: 7.5).coerceIn(4.0, 20.0)
@@ -131,7 +132,7 @@ val ALL_GAUGES = listOf(
         ev + (extLitres / avgL100) * 100.0
     },
     // Powertrain & Motors
-    GaugeDef("engine_rpm", "Engine Speed", "rpm", 0.0, 6000.0) { car, _ -> car.n("engine.rpm") },
+    GaugeDef("engine_rpm", "Engine Speed", "rpm", 0.0, 6000.0) { car, _ -> car.n("engine.rpm")?.let { car.engineRpm() ?: 0.0 } },
     GaugeDef("motor_front", "Front Motor", "rpm", -15000.0, 15000.0, centred = true) { car, _ -> car.n("motor.frontRpm") },
     GaugeDef("motor_rear", "Rear Motor", "rpm", -30000.0, 30000.0, centred = true) { car, _ -> car.n("motor.rearRpm") },
     GaugeDef("torque_front", "Front Motor Torque", "Nm", -400.0, 400.0, centred = true) { car, _ -> car.n("motor.frontTorque") },
@@ -192,11 +193,10 @@ fun GaugesScreen() {
         Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column {
-                    Txt("Gauge layout", 22, FontWeight.Medium)
-                    Txt("Tap a gauge to choose what it shows", 16, color = C.Text2)
+                    Txt("Tap a gauge to change it", 18, color = C.Text2)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SmallButton("Reset defaults", {
+                    SmallButton("Reset", {
                         c.prefs.gaugesList = DEFAULT_GAUGE_IDS
                     })
                 }

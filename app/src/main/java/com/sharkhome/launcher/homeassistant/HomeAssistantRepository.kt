@@ -1,7 +1,9 @@
 package com.sharkhome.launcher.homeassistant
 
 import android.util.Log
+import com.sharkhome.launcher.settings.AppTab
 import com.sharkhome.launcher.settings.Prefs
+import com.sharkhome.launcher.settings.whileOn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -222,7 +224,10 @@ class HomeAssistantRepository(
     fun start() {
         if (started) return
         started = true
-        scope.launch(Dispatchers.IO) {
+        scope.whileOn(prefs, AppTab.HOME_ASSISTANT, Dispatchers.IO, onOff = {
+            _entities.value = emptyMap()
+            _status.value = HaStatus(configured = false)
+        }) {
             while (isActive) {
                 val configured = prefs.haConfigured
                 if (!configured) {
@@ -233,7 +238,10 @@ class HomeAssistantRepository(
                     delay(5_000L)
                     continue
                 }
-                if (uiVisible || clusterVisible || _entities.value.isEmpty()) {
+                // Only while something on screen shows it (a widget, the tab, its settings) or the cluster does.
+                val watched = clusterVisible || (uiVisible && _entities.subscriptionCount.value > 0)
+                if (!watched) { delay(500L); continue }
+                run {
                     try {
                         fetchAllInternal(prefs.haLocalUrl, prefs.haRemoteUrl, prefs.haToken)
                     } catch (e: kotlinx.coroutines.CancellationException) {
@@ -296,6 +304,11 @@ class HomeAssistantRepository(
                     }
                 } catch (t: Throwable) {
                     lastErr = "${t.javaClass.simpleName}: ${t.message}"
+                    // Sent, but the answer was slow: trying the other address could run it twice (a toggle would undo itself).
+                    if (t is java.net.SocketTimeoutException && t.message?.contains("connect", ignoreCase = true) != true) {
+                        lastErr = "Home Assistant was slow to answer. It may still have worked."
+                        break
+                    }
                 }
             }
             if (!ok && lastErr != null) {

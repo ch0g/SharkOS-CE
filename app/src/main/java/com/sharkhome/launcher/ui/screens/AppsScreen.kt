@@ -49,8 +49,24 @@ import com.sharkhome.launcher.ui.components.Radius4
 import com.sharkhome.launcher.ui.components.T
 import com.sharkhome.launcher.ui.components.prefsTick
 
+/** Apps: what's installed, and (second tab) installing more. */
 @Composable
-fun AppsScreen() {
+fun AppsScreen(initialTab: Int = 0) {
+    var tab by androidx.compose.runtime.saveable.rememberSaveable(initialTab) { mutableStateOf(initialTab.coerceIn(0, 1)) }
+    Column(Modifier.fillMaxSize().padding(end = 24.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        com.sharkhome.launcher.ui.components.NavTabStrip(
+            listOf(
+                com.sharkhome.launcher.ui.components.StripTab("Your apps", com.sharkhome.launcher.ui.components.Ic.Apps),
+                com.sharkhome.launcher.ui.components.StripTab("Install apps", com.sharkhome.launcher.ui.components.Ic.Download),
+            ),
+            tab, { tab = it },
+        )
+        Box(Modifier.weight(1f).fillMaxWidth()) { if (tab == 0) InstalledApps() else InstallScreen() }
+    }
+}
+
+@Composable
+private fun InstalledApps() {
     val ctx = LocalContext.current
     val c = ctx.container
     val all by c.apps.apps.collectAsState()
@@ -61,20 +77,20 @@ fun AppsScreen() {
 
     val onLong: (AppEntry) -> Unit = { app ->
         val pinned = c.apps.togglePin(app.pkg)
-        Toast.makeText(ctx, if (pinned) "Pinned ${app.label} to the dock" else "Unpinned ${app.label}", Toast.LENGTH_SHORT).show()
+        Toast.makeText(ctx, if (pinned) "${app.label} added to favourites" else "${app.label} removed from favourites", Toast.LENGTH_SHORT).show()
     }
 
-    Column(Modifier.fillMaxSize().padding(end = 24.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             T("Apps", 32, FontWeight.Medium, lineHeight = 38)
             run {
                 Row(
-                    Modifier.weight(1f).widthIn(max = 520.dp).height(48.dp).clip(Radius4).background(C.SurfaceCard).padding(horizontal = 16.dp),
+                    Modifier.weight(1f).widthIn(max = 520.dp).height(60.dp).clip(Radius4).background(C.SurfaceCard).padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Icon(Icons.Rounded.Search, null, tint = C.InkSecondary, modifier = Modifier.size(20.dp))
                     Box(Modifier.weight(1f)) {
-                        if (query.isEmpty()) T("Search installed apps…", 16, color = C.InkMuted)
+                        if (query.isEmpty()) T("Search", 16, color = C.InkMuted)
                         BasicTextField(
                             query, { query = it }, singleLine = true,
                             textStyle = TextStyle(color = C.Ink, fontSize = 16.sp),
@@ -85,11 +101,10 @@ fun AppsScreen() {
                 }
             }
             DButton(
-                text = "BYD App List ↗",
+                text = "BYD apps",
                 onClick = { c.apps.openBydApps() },
                 style = BtnStyle.Lightest,
-                height = 48.dp,
-                textSize = 15,
+                height = 60.dp,
             )
         }
 
@@ -97,8 +112,8 @@ fun AppsScreen() {
             DCard(Modifier.weight(1f).fillMaxWidth(), spacing = 20.dp) {
                 if (query.isBlank() && dock.isNotEmpty()) {
                     Row(verticalAlignment = Alignment.Bottom) {
-                        T("Pinned Favourite Apps", 16, FontWeight.SemiBold, C.InkSecondary, modifier = Modifier.weight(1f))
-                        T("Long-press any app to pin or unpin from dock", 14, color = C.InkMuted)
+                        T("Favourites", 16, FontWeight.SemiBold, C.InkSecondary, modifier = Modifier.weight(1f))
+                        T("Hold an app to pin or unpin it", 14, color = C.InkMuted)
                     }
                     dock.chunked(10).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -106,7 +121,7 @@ fun AppsScreen() {
                             repeat((10 - row.size).coerceAtLeast(0)) { Box(Modifier.weight(1f)) }
                         }
                     }
-                    T("All Installed Apps", 16, FontWeight.SemiBold, C.InkSecondary)
+                    T("All apps", 16, FontWeight.SemiBold, C.InkSecondary)
                 }
 
                 LazyVerticalGrid(
@@ -115,6 +130,9 @@ fun AppsScreen() {
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
+                    if (filtered.isEmpty()) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                        T(if (query.isBlank()) "Looking for apps…" else "No app called \"${query.trim()}\"", 18, color = C.InkMuted)
+                    }
                     items(filtered, key = { it.pkg + "/" + it.activity }) { app ->
                         GridApp(app, Modifier, { c.apps.launch(app) }, { onLong(app) })
                     }

@@ -9,9 +9,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * Live seat ↔ climate-setpoint sync. Off until [Prefs.seatClimateSync] is on. While enabled,
- * turning the toggle on, turning climate power on, or changing a zone setpoint writes the
- * mapped exclusive heat/vent pair. Manual seat taps stay until the next of those events.
+ * Live driver-seat ↔ climate-setpoint sync. Off until [Prefs.seatClimateSync] is on. While
+ * enabled, turning the toggle on, turning climate power on, or changing the driver setpoint
+ * writes the mapped exclusive heat/vent pair for the driver seat only. The passenger seat is
+ * never written. Manual driver-seat taps stay until the next of those events.
  */
 class SeatClimateSyncController(
     private val scope: CoroutineScope,
@@ -52,49 +53,32 @@ class SeatClimateSyncController(
 
     /** Inputs that should cause a new apply. Seat levels themselves are left out so a write or a manual tap does not loop. */
     private fun trigger(readings: Map<String, Reading>): Trigger {
-        fun present(seat: SeatMemory.Seat) =
-            readings[seat.heatKey]?.raw != null || readings[seat.ventKey]?.raw != null
         val driver = SeatMemory.seatForWho("Driver")!!
-        val passenger = SeatMemory.seatForWho("Passenger")!!
         return Trigger(
             enabled = prefs.seatClimateSync,
             climateOn = vehicle.labelFor("climate.power", readings["climate.power"]?.raw) == "on",
-            dualSync = prefs.climateSync,
             driverTemp = readings["climate.tempDriver"]?.value,
-            passengerTemp = readings["climate.tempPassenger"]?.value,
-            driverPresent = present(driver),
-            passengerPresent = present(passenger),
+            driverPresent = readings[driver.heatKey]?.raw != null || readings[driver.ventKey]?.raw != null,
         )
     }
 
     private data class Trigger(
         val enabled: Boolean,
         val climateOn: Boolean,
-        val dualSync: Boolean,
         val driverTemp: Double?,
-        val passengerTemp: Double?,
         val driverPresent: Boolean,
-        val passengerPresent: Boolean,
     )
 
     private fun snapshot(readings: Map<String, Reading>): SeatClimateSync.Snapshot {
         fun label(key: String) = vehicle.labelFor(key, readings[key]?.raw)
-        fun present(seat: SeatMemory.Seat) =
-            readings[seat.heatKey]?.raw != null || readings[seat.ventKey]?.raw != null
         val driver = SeatMemory.seatForWho("Driver")!!
-        val passenger = SeatMemory.seatForWho("Passenger")!!
         return SeatClimateSync.Snapshot(
             enabled = prefs.seatClimateSync,
             climateOn = label("climate.power") == "on",
-            dualSync = prefs.climateSync,
             driverTemp = readings["climate.tempDriver"]?.value,
-            passengerTemp = readings["climate.tempPassenger"]?.value,
-            driverPresent = present(driver),
-            passengerPresent = present(passenger),
+            driverPresent = readings[driver.heatKey]?.raw != null || readings[driver.ventKey]?.raw != null,
             driverHeat = label(driver.heatKey),
             driverVent = label(driver.ventKey),
-            passengerHeat = label(passenger.heatKey),
-            passengerVent = label(passenger.ventKey),
         )
     }
 }

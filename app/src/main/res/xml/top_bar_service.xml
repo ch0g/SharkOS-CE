@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Does nothing except exist: an accessibility service may add windows of type TYPE_ACCESSIBILITY_OVERLAY, which are drawn
-     above BYD's status bar (the SharkOS-CE top bar icon). No events, no window content. -->
+<!-- Hosts the SharkOS-CE top bar icon: an accessibility service may add TYPE_ACCESSIBILITY_OVERLAY windows, which are drawn
+     above BYD's status bar. It only looks at the status bar (com.android.systemui), to find where BYD's right-hand icon box
+     starts so the icon sits just left of it. Nothing else on screen is read. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowsChanged|typeWindowContentChanged|typeWindowStateChanged"
+    android:packageNames="com.android.systemui"
     android:accessibilityFeedbackType="feedbackGeneric"
-    android:canRetrieveWindowContent="false"
+    android:accessibilityFlags="flagRetrieveInteractiveWindows|flagReportViewIds"
+    android:canRetrieveWindowContent="true"
     android:description="@string/top_bar_service_desc"
     android:notificationTimeout="1000" />

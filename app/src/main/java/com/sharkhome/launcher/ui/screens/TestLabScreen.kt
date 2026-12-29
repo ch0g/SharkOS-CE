@@ -84,7 +84,7 @@ fun TestLabScreen(onOpenCluster: () -> Unit = {}) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 T("Test", 32, FontWeight.Medium)
-                T("Mark each test as you try it: ✓ Works · − Doesn't work · ✕ Investigate later (saved automatically).", 16, color = C.InkSecondary, maxLines = 2)
+                T("For checking what this car answers. Nothing here is needed for normal use.", 16, color = C.InkSecondary, maxLines = 2)
             }
             if (marks.isNotEmpty()) {
                 Row(
@@ -120,12 +120,12 @@ fun TestLabScreen(onOpenCluster: () -> Unit = {}) {
                                 if (cluster != null) "${cluster.name}  ·  ${cluster.width} × ${cluster.height}" else "No second screen found",
                                 20, FontWeight.Medium, if (cluster != null) C.Ink else C.Alert,
                             )
-                            T("Moved to Drive › Cluster, with safe-area calibration and aspect-ratio readout.", 15, color = C.InkSecondary, maxLines = 2)
+                            T("Set up in the Cluster tab.", 15, color = C.InkSecondary, maxLines = 2)
                         }
                         T(if (presenting) "Showing" else "Off", 18, FontWeight.Medium, if (presenting) C.Ok else C.InkMuted)
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        DButton("Open Drive › Cluster", onOpenCluster, Modifier.weight(1f), style = BtnStyle.Primary)
+                        DButton("Open Cluster", onOpenCluster, Modifier.weight(1f), style = BtnStyle.Primary)
                         if (presenting) {
                             DButton("Stop cluster", { log(TestLabBridge.stopPresentation()) }, Modifier.weight(1f))
                         }
@@ -164,8 +164,8 @@ fun TestLabScreen(onOpenCluster: () -> Unit = {}) {
                             log(TestLabBridge.setDashMapMode(c.bydAuto, 1)); dashMode = TestLabBridge.getDashMapMode(c.bydAuto)
                         }, Modifier.weight(1f), selected = dashMode == 1, textSize = 16)
                         DButton("Full map", {
-                            log(TestLabBridge.setDashMapMode(c.bydAuto, 2)); dashMode = TestLabBridge.getDashMapMode(c.bydAuto)
-                        }, Modifier.weight(1f), selected = dashMode == 2, textSize = 16)
+                            log(TestLabBridge.setDashMapMode(c.bydAuto, 4)); dashMode = TestLabBridge.getDashMapMode(c.bydAuto)
+                        }, Modifier.weight(1f), selected = dashMode == 4, textSize = 16)
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         DButton("Ask for map focus", {
@@ -187,7 +187,7 @@ fun TestLabScreen(onOpenCluster: () -> Unit = {}) {
                 DCard {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Eyebrow("360° camera service (developer AIDL test)")
+                            Eyebrow("360° camera service")
                             T(if (avmBound) "Connected" else "Not connected", 20, FontWeight.Medium, if (avmBound) C.Ok else C.InkMuted)
                             T("Low-level hook into BYD's AVM service. For everyday use, tap 360° Camera in Drive.", 14, color = C.InkMuted, maxLines = 2)
                         }

@@ -3,7 +3,7 @@
 **A free, open-source home screen and vehicle control app for the BYD Shark 6.**
 
 [![Licence: GPL-3.0](https://img.shields.io/badge/licence-GPL--3.0-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-0.7-orange.svg)
+![Version](https://img.shields.io/badge/version-0.7.5-orange.svg)
 ![Firmware: SOC_260811_S](https://img.shields.io/badge/tested%20firmware-SOC__260811__S-lightgrey.svg)
 [![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-support%20the%20project-ff5e5b?logo=ko-fi&logoColor=white)](https://ko-fi.com/xopticghostx)
 
@@ -11,42 +11,57 @@
 
 | | |
 | --- | --- |
-| **What it is** | A free, open-source home screen and vehicle control app for the BYD Shark 6. Build your own dashboard from widgets, reach the car's own switches in one tap, put your own widgets on the instrument cluster, control Home Assistant, camp overnight and record with the built-in four-camera dash cam. It runs on the head unit, needs no account and sends nothing anywhere (Home Assistant and weather only talk to the servers you set up). |
+| **What it is** | A free, open-source home screen and vehicle control app for the BYD Shark 6. Build your own dashboard from widgets, reach the car's own switches in one tap, put your own widgets on the instrument cluster, control Home Assistant, camp overnight and record with the built-in four-camera dash cam. It runs on the head unit, needs no account and sends nothing anywhere (Home Assistant only talks to your own server; maps, weather, updates and the app store fetch from the internet). |
 | **Works with** | BYD Shark 6 head unit, Android 11, firmware `SOC_260811_S`. This is the only version it has been tested on; other firmware is untested. |
 | **You need** | A Windows PC on the same Wi-Fi as the car (a phone hotspot works). No admin rights. |
-| **Install** | 1. Download the installer from the [latest release](https://github.com/xopticghostx/SharkOS-CE/releases/latest). 2. Switch on ADB in the car (one-off). 3. Double-click `Install SharkOS CE.bat`. [Step-by-step below](#install-on-windows). |
+| **Install** | Switch on ADB in the car (one-off), then use the [Windows installer](#install-on-windows) from the [latest release](https://github.com/xopticghostx/SharkOS-CE/releases/latest). |
+| **Pre-release** | 0.7.5 is a pre-release, so the app doesn't offer it as an update yet. To try it, download it from the [releases page](https://github.com/xopticghostx/SharkOS-CE/releases/tag/v0.7.5). This page describes 0.7.5. |
 | **Updates** | In the app, under **Settings › Updates**. Your BYD home screen stays installed, so you can switch back any time. |
 
-**Jump to:** [Install](#install-on-windows) · [Screenshots](#screenshots) · [Safety](#safety) · [Features](#features) · [Technical reference](#technical-reference) · [Support](#support-the-project)
+**Jump to:** [Install](#install) · [Screenshots](#car-screenshots) · [Safety](#safety) · [Features](#features) · [Technical reference](#technical-reference) · [Support](#support-the-project)
 
 > ⚠️ **Use at your own risk.** This is an unofficial community project. It is not affiliated with or endorsed by BYD, and it can change some driver-assist settings. Read [DISCLAIMER.md](DISCLAIMER.md) first.
 
 ![Home screen](docs/screenshots/home.png)
 
-## Install on Windows
+## Install
 
-You need a Windows PC on the same Wi-Fi network as the car. No admin rights are needed.
+### Before you start
 
-1. **Download** the `SharkOS-CE-Installer` zip from the [latest release](https://github.com/xopticghostx/SharkOS-CE/releases/latest) and unzip it.
-2. **Park the car**, switch it on, and connect it to the same Wi-Fi as your PC (a phone hotspot works).
-3. **Switch on ADB (debugging) in the car.** Do this once:
+1. **Park the car**, switch it on, and connect it to the same Wi-Fi as your PC (a phone hotspot works).
+2. **Switch on ADB (debugging) in the car.** Do this once:
    1. On the car screen go to **Car › System › Version**.
    2. Tap the words **Factory Reset** quickly, about 10 times. Tap the text itself, not the Reset button. Nothing is reset.
    3. A hidden menu opens. Rotate the screen to portrait if some options are missing.
    4. Press the button that starts **CONNECT USB TO ENABLE DEBUGGING MODE**. The car says *Turn on ADB debugging*.
    5. Rotate the screen back to landscape.
-4. **Double-click `Install SharkOS CE.bat`** and follow the prompts. The installer:
+
+### Install on Windows
+
+No admin rights are needed.
+
+1. **Download** the `SharkOS-CE-Installer` zip from the [latest release](https://github.com/xopticghostx/SharkOS-CE/releases/latest) and unzip it.
+2. **Double-click `Install SharkOS CE.bat`** and follow the prompts. The installer:
    - downloads Google's ADB tool if your PC doesn't have it
    - finds the car on your network, or helps you type its IP address
    - asks you to tap **Allow** on the car screen the first time
    - installs SharkOS CE and its helper, grants the permissions it needs and opens the app
-5. On the car, press **Home** and choose **SharkOS-CE** and **Always**.
 
-Your BYD home screen stays installed and you can switch back at any time. The installer prints the exact command to do that. Once installed, SharkOS CE can update itself from this page (**Settings › Updates**).
+### After installing
 
-More detail and options: [SharkOS-CE-Installer/README.md](SharkOS-CE-Installer/README.md).
+A short setup asks for your look, paint colour and the tabs you want. To make SharkOS CE the Home screen, press **Home** on the car and choose **SharkOS-CE** and **Always**, or switch it on in **Settings › Startup memory**.
+
+Your BYD home screen stays installed and you can switch back at any time. Once installed, SharkOS CE can update itself from this page (**Settings › Updates**).
+
+More detail and options for the Windows installer: [SharkOS-CE-Installer/README.md](SharkOS-CE-Installer/README.md).
 
 ## Features
+
+### Phone app (coming soon)
+An Android app that installs apps on the car, sends files, addresses and links to it, plays dash cam recordings and backs up SharkOS CE. It isn't out yet. The **Settings › Phone app** page in the car is there ready for it, and does nothing until you switch it on.
+
+### Tabs and setup
+- A setup guide on first start. Switch any tab off later in **Settings › Tabs**; its background work stops too.
 
 ### Home screen
 - **Widget grid.** Choose an 8 × 6, 12 × 8, 16 × 10 or 24 × 12 grid. Hold a widget to edit, drag to move it, drag the handles to resize, and pick what each widget shows. **Fill gaps** grows widgets into empty space.
@@ -59,6 +74,8 @@ More detail and options: [SharkOS-CE-Installer/README.md](SharkOS-CE-Installer/R
 ### Instrument cluster
 - Put SharkOS CE widgets on the instrument cluster: speed & gear, power, battery & range, tyres, attitude, trip, 12 V & oil, clock, now playing, a live front or rear camera, and Home Assistant values.
 - A live preview shows exactly what the cluster shows. Resize, move and swap widgets, or pick a quick layout (Everyday, Off-road, Camera, Music).
+- **Side camera with the indicator:** the left or right camera shows on the cluster while you indicate.
+- **Camera near home:** the front or rear camera shows when you are about to park at home.
 - Clear, Glass or Cards look, Black / Day / Night backgrounds or your own photo.
 
 ### Home Assistant
@@ -90,12 +107,16 @@ More detail and options: [SharkOS-CE-Installer/README.md](SharkOS-CE-Installer/R
 
 ### Car and settings
 - **Car tab.** Tyre pressures, battery, fuel in litres, Trip A & Trip B, energy use, 12 V battery, battery health and the state of the car connection.
+- **Equaliser.** 10 bands with presets, for the radio, Bluetooth and apps on the head unit (not Android Auto).
 - **Themes.** Light, Dark and Shark blue. **Auto** follows BYD's light/dark mode.
 - **Startup memory.** Restores your chosen settings each time the car starts.
-- **Permissions & ADB, Install apps, Diagnostics, Test and Updates** pages, including a **Keep USB debugging on** switch so BYD's OTA app doesn't turn ADB off.
+- **Install apps** in the Apps tab: a small store, files, and access switches for each app.
+- **Back to SharkOS CE** by itself after BYD's reverse camera closes.
+- **Report a problem** in **Settings › Updates** fills in a GitHub issue for you to check and post.
+- **Permissions & ADB, Diagnostics, Test and Updates** pages, including a **Keep USB debugging on** switch so BYD's OTA app doesn't turn ADB off.
 - **Wake helper.** Reopens SharkOS CE when the car wakes from standby. SharkOS CE installs it for you.
 
-## Screenshots
+## Car screenshots
 
 | Climate | Quick controls |
 | --- | --- |
@@ -113,7 +134,7 @@ More detail and options: [SharkOS-CE-Installer/README.md](SharkOS-CE-Installer/R
 | --- | --- |
 | ![Dash cam](docs/screenshots/dashcam.png) | ![Display and themes](docs/screenshots/settings.png) |
 
-Screenshots were taken on the car with v0.6.761. Map and location details are hidden.
+The car screenshots are from v0.6.761, so some pages look a little different now. Map and location details are hidden.
 
 ## Safety
 
@@ -151,8 +172,13 @@ The `wakehelper` module is a tiny app with no screen that **uses the application
 Requirements: Android Studio with JDK 17 or 21 (Gradle 8.14 won't run on Java 25).
 
 ```bash
-./gradlew :app:assembleRelease :wakehelper:assembleRelease
+./gradlew :app:assembleRelease
 ```
+
+| Module | What it is |
+| --- | --- |
+| `app` | SharkOS CE, for the car |
+| `wakehelper` | Reopens SharkOS CE after standby (built into `app`) |
 
 The project uses Gradle 8.14, Android Gradle Plugin 8.7 and Kotlin 2.1, with `minSdk` 29 and `targetSdk` 35. An optional Stadia Maps key can go in `local.properties` as `stadia.apiKey=...`. Without it the map uses OpenFreeMap.
 
@@ -160,8 +186,8 @@ The project uses Gradle 8.14, Android Gradle Plugin 8.7 and Kotlin 2.1, with `mi
 
 SharkOS CE is built by one person in spare time, and it is free. Getting here took:
 
-- **Over 160 builds**, each one installed and checked on a real Shark 6
-- **About 32,000 lines** of Kotlin written from scratch
+- **Over 180 builds**, developed and tested on a real Shark 6
+- **About 38,000 lines** of Kotlin written from scratch
 - **184 car signals** mapped one at a time by probing the head unit and studying how BYD's own apps talk to the car, with every verified code written up in the [technical reference](BYD_SHARK6_REFERENCE.md)
 
 If SharkOS CE makes your Shark 6 better, a donation keeps the work going. **Supporters get early access to new builds** before they are released here.
@@ -176,10 +202,10 @@ Want a widget or feature that isn't here yet? You can commission custom SharkOS 
 
 - **HomeSpace (Jayzee).** The car connection techniques and many BYD method names were learned by studying this app. No code from it is included.
 - The steps for switching on ADB follow the community guide at [MorghusDragon/BYD-Shark-Sideloading](https://github.com/MorghusDragon/BYD-Shark-Sideloading).
-- **Libraries:** AndroidX and Jetpack Compose (Apache-2.0), kotlinx.coroutines (Apache-2.0), [dadb](https://github.com/mobile-dev-inc/dadb) (Apache-2.0), [MapLibre Native](https://github.com/maplibre/maplibre-native) (BSD-2-Clause), [osmdroid](https://github.com/osmdroid/osmdroid) (Apache-2.0).
+- **Libraries:** AndroidX and Jetpack Compose (Apache-2.0), kotlinx.coroutines (Apache-2.0), [dadb](https://github.com/mobile-dev-inc/dadb) (Apache-2.0), [MapLibre Native](https://github.com/maplibre/maplibre-native) (BSD-2-Clause), [osmdroid](https://github.com/osmdroid/osmdroid) (Apache-2.0), [OkHttp](https://github.com/square/okhttp) (Apache-2.0), [ZXing](https://github.com/zxing/zxing) (Apache-2.0).
 - **Map data and services:** © OpenStreetMap contributors, OpenFreeMap, OpenTopoMap (CC-BY-SA), Open-Meteo.
 
-BYD, DiLink, Shark 6, TuneIn and other names are trademarks of their owners.
+BYD, DiLink, Shark 6, TuneIn, Waze, Spotify, Plex, Firefox and other names are trademarks of their owners.
 
 ## Licence
 

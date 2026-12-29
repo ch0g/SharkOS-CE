@@ -5,7 +5,7 @@ Thanks for helping out. SharkOS CE is built around one Shark 6 on one firmware, 
 Useful contributions:
 
 - **Signal findings:** new read and write codes, or values confirmed (or different) on another firmware version.
-- **Bug reports** with the firmware version and what the car actually did.
+- **Bug reports** with the firmware version and what the car actually did. **Report a problem** (Settings › Updates in the car) fills in the details for you.
 - **Widgets, gauges and controls** you would like to see, or have built.
 - **Research** into how BYD's own apps talk to the car. See the [voice assistant guide](docs/BYD_VOICE_ASSISTANT.md) for one method that works well.
 
@@ -28,7 +28,7 @@ Only contribute code you wrote yourself or code under a GPL-3.0-compatible licen
 
 Include:
 
-1. Firmware version (Settings > About)
+1. Firmware version (Settings › Updates › Report a problem lists it)
 2. The service or class (for example `BYDAutoAcDevice`, or the `CarAdapterService` hvac adapter) and the method
 3. The arguments used, and the value read back before and after
 4. **How you confirmed it:** the read-back alone is not enough. Check BYD's own screen or the physical result. (A recirculate switch once shipped inverted even though every read-back matched our own table.)

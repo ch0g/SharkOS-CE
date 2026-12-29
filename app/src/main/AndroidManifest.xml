@@ -18,6 +18,11 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 
+    <!-- Phone app: put a picture behind BYD's home screen, and give BYD's own choice back afterwards -->
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
+    <uses-permission android:name="com.byd.automultipletheme.Permission.read" />
+    <uses-permission android:name="com.byd.automultipletheme.Permission.write" />
+
     <!-- Auto start + Advanced Settings restore -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -38,6 +43,8 @@
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" />
     <!-- Reads BYD's cluster bridge line (navigation_pop_info) to tell whether its map holds the cluster. Granted over adb. -->
     <uses-permission android:name="android.permission.READ_LOGS"
+        tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
@@ -222,6 +229,20 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- The picture sent from a phone, shown behind BYD's home screen -->
+        <service
+            android:name=".companion.PictureWallpaper"
+            android:exported="true"
+            android:label="SharkOS-CE picture"
+            android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter>
+                <action android:name="android.service.wallpaper.WallpaperService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.wallpaper"
+                android:resource="@xml/picture_wallpaper" />
+        </service>
 
         <service
             android:name=".system.TopBarService"
