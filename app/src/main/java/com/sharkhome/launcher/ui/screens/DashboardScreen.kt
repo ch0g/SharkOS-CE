@@ -1247,7 +1247,7 @@ private fun ClimateTile(t: TileSpec, modifier: Modifier) {
     }
 }
 
-/** Wheel heat, dual-zone Sync, seat-climate Seats, and Auto: the same buttons on the home card and the Climate page. */
+/** Wheel heat, dual-zone Sync, driver-seat climate Seats, and Auto: the same buttons on the home card and the Climate page. */
 @Composable
 internal fun ClimateHeaderButtons(car: Car, height: Dp, textSize: Int) {
     prefsTick()

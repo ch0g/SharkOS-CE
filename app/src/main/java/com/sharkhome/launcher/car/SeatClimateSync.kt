@@ -3,12 +3,15 @@ package com.sharkhome.launcher.car
 import kotlin.math.roundToInt
 
 /**
- * Opt-in mapping from climate **setpoint** temperature onto exclusive seat heat / vent levels.
+ * Opt-in mapping from the driver climate **setpoint** onto exclusive driver-seat heat / vent levels.
  *
- * SharkOS-CE writes integer HVAC targets (`climate.tempDriver` / `climate.tempPassenger`) in
- * 17–32 °C steps of 1 °C. Those setpoints are how warm or cool the occupant wants to be, so
- * 30 °C means heat the seat and 17 °C means ventilate it. Cabin `climate.insideTemp` is a
- * guessed getter and is not used; `climate.outsideTemp` is ambient outside air.
+ * SharkOS-CE writes integer HVAC targets (`climate.tempDriver`) in 17–32 °C steps of 1 °C.
+ * Those setpoints are how warm or cool the driver wants to be, so 30 °C means heat the driver
+ * seat and 17 °C means ventilate it. Cabin `climate.insideTemp` is a guessed getter and is not
+ * used; `climate.outsideTemp` is ambient outside air.
+ *
+ * Only the driver seat is written. There is no verified passenger-occupancy signal, so the
+ * passenger seat stays entirely under manual control, including while dual-zone Sync is on.
  *
  * Heat and vent stay mutually exclusive: writes reuse [SeatMemory.restoreWrites], which turns
  * the opposite function off first.
@@ -32,36 +35,16 @@ object SeatClimateSync {
         else -> "heat high"
     }
 
-    /**
-     * Zone setpoint for [who]. Passenger follows the driver target while dual-zone Sync is on;
-     * otherwise each seat uses its own zone, falling back to the driver reading if the
-     * passenger target has not been reported yet.
-     */
-    fun zoneTempC(
-        who: String,
-        driverTemp: Double?,
-        passengerTemp: Double?,
-        dualSync: Boolean,
-    ): Double? = when {
-        who == "Driver" || dualSync -> driverTemp
-        else -> passengerTemp ?: driverTemp
-    }
-
     fun writesFor(seat: SeatMemory.Seat, tempC: Double): List<Pair<String, String>> =
         SeatMemory.restoreWrites(seat, labelFor(tempC))
 
     data class Snapshot(
         val enabled: Boolean,
         val climateOn: Boolean,
-        val dualSync: Boolean,
         val driverTemp: Double?,
-        val passengerTemp: Double?,
         val driverPresent: Boolean,
-        val passengerPresent: Boolean,
         val driverHeat: String?,
         val driverVent: String?,
-        val passengerHeat: String?,
-        val passengerVent: String?,
     )
 
     data class SeatApply(
@@ -71,20 +54,19 @@ object SeatClimateSync {
     )
 
     /**
-     * Tracks the last applied setpoints so live sync can stay quiet after a manual seat tap
-     * until the climate temperature (or the toggle / climate power) changes.
+     * Tracks the last applied driver setpoint so live sync can stay quiet after a manual
+     * driver-seat tap until the climate temperature (or the toggle / climate power) changes.
+     * Passenger seat heat and vent are never planned.
      */
     class Tracker {
         private var wasEnabled = false
         private var wasClimateOn = false
         private var lastDriver: Int? = null
-        private var lastPassenger: Int? = null
 
         fun reset() {
             wasEnabled = false
             wasClimateOn = false
             lastDriver = null
-            lastPassenger = null
         }
 
         fun next(snapshot: Snapshot): List<SeatApply> {
@@ -102,7 +84,7 @@ object SeatClimateSync {
             wasClimateOn = true
             val force = justEnabled || climateJustOn
 
-            val out = ArrayList<SeatApply>(2)
+            val out = ArrayList<SeatApply>(1)
             consider(
                 out,
                 SeatMemory.seatForWho("Driver")!!,
@@ -113,16 +95,6 @@ object SeatClimateSync {
                 snapshot.driverVent,
                 force,
             ) { lastDriver = it }
-            consider(
-                out,
-                SeatMemory.seatForWho("Passenger")!!,
-                snapshot.passengerPresent,
-                zoneTempC("Passenger", snapshot.driverTemp, snapshot.passengerTemp, snapshot.dualSync),
-                lastPassenger,
-                snapshot.passengerHeat,
-                snapshot.passengerVent,
-                force,
-            ) { lastPassenger = it }
             return out
         }
 

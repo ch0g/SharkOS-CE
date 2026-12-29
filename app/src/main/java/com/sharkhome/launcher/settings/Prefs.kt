@@ -404,8 +404,9 @@ class Prefs(ctx: Context) : com.sharkhome.launcher.homeassistant.HaTabStorage {
         set(v) = edit { putBoolean("climateSync", v) }
 
     /**
-     * Opt-in: seat heat and vent follow the climate setpoint. Off by default.
-     * Writes bump [changes], so the Seats toggle and live sync redraw through prefsTick().
+     * Opt-in: driver seat heat and vent follow the driver climate setpoint. Off by default.
+     * The passenger seat is never written. Writes bump [changes], so the Seats toggle and live
+     * sync redraw through prefsTick().
      */
     var seatClimateSync: Boolean
         get() = sp.getBoolean("seatClimateSync", false)

@@ -211,7 +211,7 @@ private fun SeatRememberToggle(who: String) {
     }
 }
 
-/** Shared controls: power + Wheel/Sync/Seats/Auto, fan, the A/C row and airflow. */
+/** Shared controls: power + Wheel/Sync/Seats (driver seat only)/Auto, fan, the A/C row and airflow. */
 @Composable
 private fun CentreCard(car: Car, modifier: Modifier) {
     prefsTick()

@@ -5,10 +5,11 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** Climate-setpoint → seat heat/vent scaling, deadband, exclusive writes, and toggle behaviour. */
+/** Climate-setpoint → driver seat heat/vent scaling, deadband, exclusive writes, and toggle behaviour. */
 class SeatClimateSyncTest {
     private val driver = SeatMemory.seatForWho("Driver")!!
     private val passenger = SeatMemory.seatForWho("Passenger")!!
+    private val passengerKeys = setOf(passenger.heatKey, passenger.ventKey)
 
     @Test
     fun scalingCoversTheFullSetpointRange() {
@@ -67,10 +68,6 @@ class SeatClimateSyncTest {
             SeatClimateSync.writesFor(driver, 30.0),
         )
         assertEquals(
-            listOf(passenger.heatKey to "off", passenger.ventKey to "high"),
-            SeatClimateSync.writesFor(passenger, 17.0),
-        )
-        assertEquals(
             listOf(driver.heatKey to "off", driver.ventKey to "off"),
             SeatClimateSync.writesFor(driver, 22.0),
         )
@@ -81,139 +78,122 @@ class SeatClimateSyncTest {
             assertFalse(heatOn && ventOn, "setpoint $t must not turn heat and vent on together")
             val (heat, vent) = SeatMemory.decode(SeatClimateSync.labelFor(t.toDouble()))
             assertFalse(heat != "off" && vent != "off")
+            assertNoPassengerWrites(writes)
         }
-    }
-
-    @Test
-    fun passengerFollowsDriverSetpointWhenDualSyncIsOn() {
-        assertEquals(26.0, SeatClimateSync.zoneTempC("Driver", 26.0, 18.0, dualSync = true))
-        assertEquals(26.0, SeatClimateSync.zoneTempC("Passenger", 26.0, 18.0, dualSync = true))
-        assertEquals(18.0, SeatClimateSync.zoneTempC("Passenger", 26.0, 18.0, dualSync = false))
-        assertEquals("heat low", SeatClimateSync.labelFor(SeatClimateSync.zoneTempC("Passenger", 26.0, 18.0, true)!!))
-        assertEquals("vent high", SeatClimateSync.labelFor(SeatClimateSync.zoneTempC("Passenger", 26.0, 18.0, false)!!))
     }
 
     @Test
     fun toggleOffWritesNothingAndToggleOnAppliesImmediately() {
         val tracker = SeatClimateSync.Tracker()
-        val idle = snapshot(enabled = false, climateOn = true, driverTemp = 30.0, passengerTemp = 17.0)
+        val idle = snapshot(enabled = false, climateOn = true, driverTemp = 30.0)
         assertTrue(tracker.next(idle).isEmpty())
 
         val on = tracker.next(idle.copy(enabled = true))
-        assertEquals(2, on.size)
+        assertEquals(1, on.size)
         assertEquals("heat high", on[0].label)
         assertEquals(driver, on[0].seat)
-        assertEquals("vent high", on[1].label)
-        assertEquals(passenger, on[1].seat)
         assertEquals(SeatMemory.restoreWrites(driver, "heat high"), on[0].writes)
+        assertDriverOnly(on)
 
-        val offAgain = tracker.next(idle.copy(enabled = false, driverHeat = "high", passengerVent = "high"))
+        val offAgain = tracker.next(idle.copy(enabled = false, driverHeat = "high"))
         assertTrue(offAgain.isEmpty())
+        assertDriverOnly(offAgain)
 
-        val onAgain = tracker.next(idle.copy(enabled = true, driverHeat = "off", driverVent = "off", passengerHeat = "off", passengerVent = "off"))
-        assertEquals(listOf("heat high", "vent high"), onAgain.map { it.label })
+        val onAgain = tracker.next(idle.copy(enabled = true, driverHeat = "off", driverVent = "off"))
+        assertEquals(listOf("heat high"), onAgain.map { it.label })
+        assertDriverOnly(onAgain)
     }
 
     @Test
     fun climateOffHoldsWritesUntilPowerComesOn() {
         val tracker = SeatClimateSync.Tracker()
-        val waiting = snapshot(enabled = true, climateOn = false, driverTemp = 17.0, passengerTemp = 17.0)
+        val waiting = snapshot(enabled = true, climateOn = false, driverTemp = 17.0)
         assertTrue(tracker.next(waiting).isEmpty())
 
         val running = tracker.next(waiting.copy(climateOn = true))
-        assertEquals(listOf("vent high", "vent high"), running.map { it.label })
+        assertEquals(listOf("vent high"), running.map { it.label })
+        assertDriverOnly(running)
     }
 
     @Test
-    fun tempChangeUpdatesSeatsAndManualTapIsLeftUntilThen() {
+    fun tempChangeUpdatesDriverSeatAndManualTapIsLeftUntilThen() {
         val tracker = SeatClimateSync.Tracker()
         val start = snapshot(
             enabled = true,
             climateOn = true,
             driverTemp = 22.0,
-            passengerTemp = 22.0,
             driverHeat = "off",
             driverVent = "off",
-            passengerHeat = "off",
-            passengerVent = "off",
         )
         assertTrue(tracker.next(start).isEmpty(), "deadband already matches Off")
 
-        val warmed = tracker.next(start.copy(driverTemp = 27.0, passengerTemp = 27.0))
-        assertEquals(listOf("heat high", "heat high"), warmed.map { it.label })
+        val warmed = tracker.next(start.copy(driverTemp = 27.0))
+        assertEquals(listOf("heat high"), warmed.map { it.label })
+        assertDriverOnly(warmed)
 
         val manual = tracker.next(
             start.copy(
                 driverTemp = 27.0,
-                passengerTemp = 27.0,
                 driverHeat = "low",
                 driverVent = "off",
-                passengerHeat = "high",
-                passengerVent = "off",
             ),
         )
-        assertTrue(manual.isEmpty(), "manual seat tap stays until the setpoint changes")
+        assertTrue(manual.isEmpty(), "manual driver seat tap stays until the setpoint changes")
 
         val cooler = tracker.next(
             start.copy(
                 driverTemp = 19.0,
-                passengerTemp = 19.0,
                 driverHeat = "low",
-                passengerHeat = "high",
             ),
         )
-        assertEquals(listOf("vent low", "vent low"), cooler.map { it.label })
+        assertEquals(listOf("vent low"), cooler.map { it.label })
+        assertDriverOnly(cooler)
     }
 
     @Test
-    fun dualSyncMakesPassengerFollowTheDriverTarget() {
+    fun passengerSeatIsNeverWritten() {
         val tracker = SeatClimateSync.Tracker()
-        val split = snapshot(
-            enabled = true,
-            climateOn = true,
-            dualSync = false,
-            driverTemp = 30.0,
-            passengerTemp = 17.0,
+        val events = listOf(
+            snapshot(enabled = false, climateOn = true, driverTemp = 30.0),
+            snapshot(enabled = true, climateOn = true, driverTemp = 30.0),
+            snapshot(enabled = true, climateOn = false, driverTemp = 17.0),
+            snapshot(enabled = true, climateOn = true, driverTemp = 17.0),
+            snapshot(enabled = true, climateOn = true, driverTemp = 22.0, driverHeat = "off", driverVent = "high"),
+            snapshot(enabled = false, climateOn = true, driverTemp = 22.0, driverVent = "low"),
+            snapshot(enabled = true, climateOn = true, driverTemp = 26.0),
         )
-        val first = tracker.next(split)
-        assertEquals("heat high", first.single { it.seat == driver }.label)
-        assertEquals("vent high", first.single { it.seat == passenger }.label)
+        val planned = events.flatMap { tracker.next(it) }
+        assertTrue(planned.isNotEmpty())
+        assertDriverOnly(planned)
+        assertTrue(planned.all { it.seat == driver })
+        assertTrue(planned.none { apply -> apply.writes.any { it.first in passengerKeys } })
+    }
 
-        val synced = tracker.next(
-            split.copy(
-                dualSync = true,
-                driverHeat = "high",
-                passengerVent = "high",
-            ),
-        )
-        assertEquals(1, synced.size)
-        assertEquals(passenger, synced.single().seat)
-        assertEquals("heat high", synced.single().label)
+    private fun assertDriverOnly(plan: List<SeatClimateSync.SeatApply>) {
+        for (step in plan) {
+            assertEquals(driver, step.seat)
+            assertNoPassengerWrites(step.writes)
+        }
+    }
+
+    private fun assertNoPassengerWrites(writes: List<Pair<String, String>>) {
+        assertTrue(writes.none { it.first in passengerKeys }, "passenger seat must stay under manual control: $writes")
+        assertTrue(writes.all { it.first == driver.heatKey || it.first == driver.ventKey })
     }
 
     private fun snapshot(
         enabled: Boolean,
         climateOn: Boolean,
         driverTemp: Double?,
-        passengerTemp: Double?,
-        dualSync: Boolean = false,
         driverHeat: String? = "off",
         driverVent: String? = "off",
-        passengerHeat: String? = "off",
-        passengerVent: String? = "off",
         driverPresent: Boolean = true,
-        passengerPresent: Boolean = true,
     ) = SeatClimateSync.Snapshot(
         enabled = enabled,
         climateOn = climateOn,
-        dualSync = dualSync,
         driverTemp = driverTemp,
-        passengerTemp = passengerTemp,
         driverPresent = driverPresent,
-        passengerPresent = passengerPresent,
         driverHeat = driverHeat,
         driverVent = driverVent,
-        passengerHeat = passengerHeat,
-        passengerVent = passengerVent,
     )
 }
