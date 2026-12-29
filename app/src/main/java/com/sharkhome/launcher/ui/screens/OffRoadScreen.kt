@@ -110,7 +110,7 @@ fun OffRoadScreen(initialTab: Int = 0) {
             // Trail mode shows 4WD mode, drive mode and the trail systems in its live card instead.
             if (modeTab != 0) {
                 // Read-only chassis status in the header (these are the car's own systems).
-                StatusBadge("Stability", if (car.label("chassis.stability") == "off") "OFF" else "ON", ok = car.label("chassis.stability") != "off", bad = car.label("chassis.stability") == "off")
+                StatusBadge("Stability", car.label("chassis.stability")?.uppercase() ?: "—", ok = car.label("chassis.stability") == "on", bad = car.label("chassis.stability") == "off")
                 StatusBadge("Auto Hold", (car.label("chassis.autoHold") ?: "off").uppercase(), ok = car.on("chassis.autoHold"))
                 StatusBadge("Trailer", if (car.on("trailer.mode")) "ON" else "OFF", ok = car.on("trailer.mode"))
             }
@@ -230,7 +230,9 @@ private fun TrailTopBar(car: Car, modifier: Modifier) {
     val raw = car.n(VehicleRepository.ROAD_MODE)?.toInt()
     val fourWd = car.label(VehicleRepository.ROAD_MODE) ?: raw?.let { "Code $it" } ?: "--"
     val hill = car.on("drive.hillDescent")
-    val escOff = car.label("chassis.stability") == "off"
+    val esc = car.label("chassis.stability")
+    val escOff = esc == "off"
+    val ctx = LocalContext.current
     val hold = car.on("chassis.autoHold")
     val trailer = car.on("trailer.mode")
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -238,8 +240,9 @@ private fun TrailTopBar(car: Car, modifier: Modifier) {
         TopChip("4WD mode", w, fourWd)
         TopChip("Drive mode", w, car.label("drive.mode") ?: "--")
         TopChip("Hill descent", w, if (hill) "ON" else "OFF", dot = if (hill) C.Ok else C.InkMuted, onClick = { car.toggle("drive.hillDescent") })
-        TopChip("ESC", w, if (escOff) "OFF" else "ON", dot = C.Ok, alert = escOff,
-            onClick = { car.steps { it.writeLabel("chassis.stability", if (escOff) "on" else "off") } })
+        // No reading: no claim that it's on, and nothing to tap. Switching off needs the same second tap as Quick controls.
+        TopChip("ESC", w, esc?.uppercase() ?: "—", dot = if (esc == "on") C.Ok else C.InkMuted, alert = escOff,
+            onClick = if (esc == null) null else ({ EscConfirm.set(car, ctx, on = escOff) }))
         TopChip("Auto hold", w, if (hold) "ON" else "OFF", dot = if (hold) C.Ok else C.InkMuted)
         TopChip("Wading", w, "BYD settings", onClick = { c.apps.launchPackage("com.byd.carsettings", "BYD settings") })
         TopChip("Trailer", w, if (trailer) "ON" else "OFF", dot = if (trailer) C.Ok else C.InkMuted)
@@ -270,14 +273,16 @@ private fun RecentWriteStatus() {
     val last by LocalContext.current.container.vehicle.lastWrite.collectAsState()
     var shown by remember { mutableStateOf<com.sharkhome.launcher.car.WriteResult?>(null) }
     androidx.compose.runtime.LaunchedEffect(last) {
-        shown = last
-        kotlinx.coroutines.delay(8000)
+        // Only what was just changed, not an old result from before this page was opened.
+        val left = 8000 - (System.currentTimeMillis() - (last?.at ?: 0L))
+        shown = last.takeIf { left > 0 }
+        if (left > 0) kotlinx.coroutines.delay(left)
         shown = null
     }
     shown?.let { WriteStatusText(it) }
 }
 
-private val CAMERA_VIEWS = listOf("Front & rear", "Front", "Rear", "Sides", "All four", "Side by side")
+private val CAMERA_VIEWS = listOf("Stacked", "Front", "Rear", "Sides", "All four", "Side by side")
 
 /**
  * The car's cameras, from the DashCam recorder's live stream (straightened when DashCam's flat view is on), in the view
@@ -342,11 +347,11 @@ private fun TrailCameras(car: Car, modifier: Modifier) {
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(if (running) C.Alert else if (previewing) C.Ok else C.InkMuted))
-                T(if (running) "Recording" else if (previewing) "Live · not recording" else "Starting…", 14, FontWeight.Medium, if (running) C.Alert else C.InkSecondary, maxLines = 1)
+                T(if (running) "Recording" else if (previewing) "Live" else "Starting…", 14, FontWeight.Medium, if (running) C.Alert else C.InkSecondary, maxLines = 1)
             }
             if (followGear && (gear == "R" || gear == "D") && focus != null) T(if (reversing) "R: rear camera" else "D: front camera", 14, color = C.InkSecondary, maxLines = 1)
             androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-            DButton("Options", { showOpts = !showOpts }, style = if (showOpts) BtnStyle.Primary else BtnStyle.Lightest, height = 44.dp, minWidth = 90.dp)
+            DButton("Options", { showOpts = !showOpts }, style = if (showOpts) BtnStyle.Primary else BtnStyle.Lightest, height = 52.dp, minWidth = 90.dp)
             DButton(if (photoBusy) "Saving…" else "Photo", {
                 if (!photoBusy) {
                     photoBusy = true
@@ -356,13 +361,13 @@ private fun TrailCameras(car: Car, modifier: Modifier) {
                         android.widget.Toast.makeText(ctx, if (n > 0) "Saved $n photo" + (if (n == 1) "" else "s") + " (DashCam › Photos)" else "Couldn't take a photo", android.widget.Toast.LENGTH_SHORT).show()
                     }
                 }
-            }, height = 44.dp, minWidth = 80.dp)
+            }, height = 52.dp, minWidth = 80.dp)
             DButton(
                 if (busy != null) "…" else if (running) "Stop" else "Record",
-                { if (busy == null) scope.launch { if (running) engine.stop(byUser = true) else engine.start() } },
-                style = if (running) BtnStyle.Lightest else BtnStyle.Primary, height = 44.dp, minWidth = 100.dp,
+                { if (busy == null) engine.launch { if (running) engine.stop(byUser = true) else engine.start() } },
+                style = if (running) BtnStyle.Lightest else BtnStyle.Primary, height = 52.dp, minWidth = 100.dp,
             )
-            LineSegmented(CAMERA_VIEWS, if (shown != null) null else view, { focus = null; view = it; sp.edit().putInt("cameraView", it).apply() }, Modifier.width(500.dp), height = 44.dp, textSize = 13)
+            LineSegmented(CAMERA_VIEWS, if (shown != null) null else view, { focus = null; view = it; sp.edit().putInt("cameraView", it).apply() }, Modifier.width(620.dp), height = 52.dp, textSize = 14)
         }
         // Picture and overlay options (shown in the Options panel).
         val opts = listOf(
@@ -392,7 +397,7 @@ private fun TrailCameras(car: Car, modifier: Modifier) {
                         CameraNotRecorded(cam, m, busy == null) {
                             engine.update { it.copy(cams = it.cams + Cam.DRIVER + Cam.PASSENGER) }
                             // A running recorder picks up the new cameras when it restarts.
-                            if (running) scope.launch { engine.stop(); engine.start() }
+                            if (running) engine.launch { engine.stop(); engine.start() }
                         }
                     } else {
                         LivePreview(engine, cam, running, m, fill = !wide, mirror = mirrorRear && cam == Cam.REAR, bright = bright,
@@ -644,7 +649,26 @@ private fun Car.torque(key: String): Double? {
 }
 
 /** Petrol engine rpm, or null when it is off or the car sends its "invalid" code (8191 while in EV mode). */
-private fun Car.engineRpm(): Double? = n("engine.rpm")?.takeIf { it in 300.0..7000.0 }
+// Running = a whole rpm above 0 and up to 8000 (8191 = "invalid" in EV mode). CHECK on a drive.
+internal fun Car.engineRpm(): Double? = n("engine.rpm")?.takeIf { it > 0.0 && it <= 8000.0 }
+
+/**
+ * A motor's power in kW from its rpm and torque: rpm × N·m × 2π / 60000 (unverified zero points:
+ * front rpm 15000, rear rpm 30000, front torque 5000, rear torque 0, 1 rpm and 1 N·m per step). Positive = driving.
+ * Null when the motor reports no torque. CHECK the scales on a drive (SharkCar TRACTION log).
+ */
+private fun Car.motorKw(torqueKey: String, rpmKey: String): Double? {
+    val t = torque(torqueKey) ?: return null
+    val rpm = n(rpmKey) ?: return null
+    return abs(rpm) * t * 2.0 * Math.PI / 60000.0
+}
+
+/** Front + rear motor power, or null when neither motor reports. */
+private fun Car.totalMotorKw(): Double? {
+    val f = motorKw("motor.frontTorque", "motor.frontRpm")
+    val r = motorKw("motor.rearTorque", "motor.rearRpm")
+    return if (f == null && r == null) null else (f ?: 0.0) + (r ?: 0.0)
+}
 
 /** A motor's rpm when it is clearly turning (the rpm signals read about 0 at rest), else null. */
 private fun Car.spinning(key: String): Double? = n(key)?.takeIf { abs(it) > 150.0 && abs(it) < 25000.0 }
@@ -673,11 +697,13 @@ private fun TractionCard(car: Car, modifier: Modifier) {
         PowerFlow(car, Modifier.weight(1f).fillMaxWidth())
         // Three groups side by side, every reading the same size (label left, value right), so nothing jumps out but
         // the psi on the wheels.
-        val split = if (front != null && rear != null && f + r > 5.0) "${"%.0f".format(f / (f + r) * 100)} / ${"%.0f".format(r / (f + r) * 100)} %" else "—"
+        // Share of the torque each motor gives (|front| / (|front| + |rear|)). A motor with no torque signal counts as 0.
+        val fa = abs(front ?: 0.0); val ra = abs(rear ?: 0.0)
+        val split = if ((front != null || rear != null) && fa + ra > 5.0) "${"%.0f".format(fa / (fa + ra) * 100)} / ${"%.0f".format(ra / (fa + ra) * 100)} %" else "—"
         fun temp(k: String) = car.n(k)?.takeIf { it > -30.0 }.fmt(0, "°")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             ReadingGroup("Power", listOf(
-                "Drive power" to (car.n("vehicle.powerKw")?.let { "%.0f kW".format(it) } ?: "—"),
+                "Drive power" to ((car.totalMotorKw() ?: car.n("vehicle.powerKw"))?.let { "%.0f kW".format(it) } ?: "—"),
                 "Accelerator" to car.n("pedal.accelerator").fmt(0, " %"),
                 "Torque F / R" to split,
                 "Battery" to car.n("vehicle.batteryPct").fmt(0, " %"),
@@ -873,7 +899,7 @@ private fun TrailMap(modifier: Modifier) {
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             T("Trip %.1f km · ↑ %.0f m · ↓ %.0f m".format(track.distanceM / 1000.0, track.climbM, track.descentM), 14, FontWeight.Medium, maxLines = 1)
-            SmallButton("Reset", { c.motion.resetTrip() }, height = 36.dp)
+            SmallButton("Reset", { c.motion.resetTrip() }, height = 52.dp)
         }
         Row(
             Modifier.align(Alignment.TopStart).padding(8.dp).clip(Radius4).background(C.SurfacePanel.copy(alpha = 0.9f))
@@ -1016,11 +1042,11 @@ private fun TowBody(car: Car) {
                         minWidth = 320.dp,
                     )
                 }
-                T("BYD asks you to confirm trailer mode because it limits acceleration and some driver-assistance functions. Switch it on in Vehicle > Towing Mode.", 15, color = C.InkMuted, maxLines = 2)
+                T("Trailer mode limits acceleration and some driver aids, so BYD asks you to confirm it. It's under Vehicle › Towing Mode.", 15, color = C.InkMuted, maxLines = 2)
                 Hairline()
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(Modifier.fillMaxWidth()) {
-                        T("Trailer weight class (set in BYD towing settings)", 16, FontWeight.Medium, C.InkSecondary, modifier = Modifier.weight(1f))
+                        T("Trailer weight", 16, FontWeight.Medium, C.InkSecondary, modifier = Modifier.weight(1f))
                         T(if (trailerOn) trailerSize ?: "--" else "Off", 16, color = C.InkMuted)
                     }
                     val sizes = listOf("Small", "Medium", "Large")
@@ -1052,7 +1078,7 @@ private fun TowBody(car: Car) {
                     LineSegmented(regenOpts, regenOpts.indexOf(regen).takeIf { it >= 0 }, { car.setLabel("drive.regenLevel", regenOpts[it]) }, Modifier.weight(1f), height = 56.dp)
                 }
                 Box(Modifier.weight(1f))
-                DButton("Set Sport brake + Sport steering + High regen", {
+                DButton("Set to Sport, Sport and High", {
                     car.setLabel("chassis.brakeFeel", "Sport")
                     car.setLabel("chassis.steerFeel", "Sport")
                     car.setLabel("drive.regenLevel", "High")

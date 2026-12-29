@@ -281,14 +281,14 @@ function Get-Apks {
 
     $app = $ApkPath
     $helper = $WakeHelperApk
-    if (-not $app)    { $app = Find-Apk $appPatterns $appFolders 'helper' }
+    if (-not $app)    { $app = Find-Apk $appPatterns $appFolders 'helper|phone|companion' }
     if (-not $helper) { $helper = Find-Apk $helperPatterns $helperFolders $null }
 
     if (-not $app) {
         Info 'No launcher APK beside the installer. Checking the latest GitHub release...'
         if (Get-ReleaseApks) {
             $dl = @(Join-Path $DataDir 'apk')
-            $app = Find-Apk @('*.apk') $dl 'helper'
+            $app = Find-Apk @('*.apk') $dl 'helper|phone|companion'
             if (-not $helper) { $helper = Find-Apk $helperPatterns $dl $null }
         } else {
             Warn "No release APK could be downloaded from github.com/$Repo."

@@ -53,29 +53,35 @@ class StartupMemory(
         prefs.bydOriginals = prefs.bydOriginals + (key to label)
     }
 
-    /** Tick/untick "Remember". Ticking stores the car's current setting. */
-    fun setRemember(key: String, on: Boolean) {
+    /**
+     * Tick/untick "Remember". Ticking stores the car's current setting; false (and nothing stored) when the car isn't
+     * reporting it, because a guess would be written to the car at the next start.
+     */
+    fun setRemember(key: String, on: Boolean): Boolean {
+        val now = vehicle.labelFor(key, vehicle.readings.value[key]?.raw)
+        if (on && now == null) return false
         if (on) noteOriginal(key)
         val m = prefs.advancedMemory.toMutableMap()
         if (!on) {
             m.remove(key)
         } else {
-            val r = vehicle.readings.value[key]
-            m[key] = vehicle.labelFor(key, r?.raw) ?: (ALL_ITEMS.first { it.key == key }.options.first())
+            m[key] = now!!
         }
         prefs.advancedMemory = m
+        return true
     }
 
     /**
      * Traffic Sign Recognition panel rule: the three speed-limit options are always remembered (stored with whatever the car
-     * shows now, or "off"); the master switch is remembered only if its own Remember tick is set.
+     * shows now; one it isn't reporting is left out until it does); the master switch is remembered only if its own Remember tick is set.
      */
     fun ensureTrafficSignMemory() {
         val m = prefs.advancedMemory.toMutableMap()
         var changed = false
         for (key in TRAFFIC_SIGN_KEYS.drop(1)) if (key !in m) {
+            val now = vehicle.labelFor(key, vehicle.readings.value[key]?.raw) ?: continue
             noteOriginal(key)
-            m[key] = vehicle.labelFor(key, vehicle.readings.value[key]?.raw) ?: "off"
+            m[key] = now
             changed = true
         }
         if (changed) prefs.advancedMemory = m
@@ -95,6 +101,8 @@ class StartupMemory(
 
     /** Restores every remembered setting. Waits for the car service, retries, and checks the car's reply. */
     fun restoreAll(reason: String) {
+        // Remembered settings belong to the Controls tab. They stay saved while it's off, but nothing is written to the car.
+        if (!prefs.tabOn(com.sharkhome.launcher.settings.AppTab.CONTROLS)) return
         scope.launch(Dispatchers.IO) {
             lock.withLock {
               try {
@@ -116,8 +124,16 @@ class StartupMemory(
                 }
                 delay(3000) // let the car finish applying its own defaults first
                 vehicle.pollOnce()
-                for ((key, label) in wanted) {
-                    _results.value = _results.value + (key to restoreOne(key, label))
+                // The app restarting by itself in the middle of a drive is not a start-up: leave the driver's settings alone.
+                val gear = vehicle.labelFor("vehicle.gear", vehicle.readings.value["vehicle.gear"]?.raw)
+                if (reason == "start" && gear != null && gear != "P") {
+                    android.util.Log.e("SharkCar", "startup memory: app restarted in $gear, nothing restored")
+                    return@withLock
+                }
+                for (key in wanted.keys) {
+                    // Read again: the driver may have changed or unticked it while the ones before it were being restored.
+                    val label = prefs.advancedMemory[key] ?: continue
+                    _results.value = _results.value + (key to restoreOne(key, label) { prefs.advancedMemory[key] == label })
                 }
                 _lastRun.value = "Last restore: $reason, ${SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date()).lowercase(Locale.getDefault())}"
               } catch (c: kotlinx.coroutines.CancellationException) {
@@ -148,6 +164,7 @@ class StartupMemory(
                     vehicle.pollOnce()
                     var ok = 0
                     val failed = mutableListOf<String>()
+                    val failedKeys = mutableSetOf<String>()
                     for (key in keys) {
                         val want = BYD_DEFAULTS[key] ?: originals[key] ?: continue
                         val title = ALL_ITEMS.first { it.key == key }.title
@@ -155,10 +172,11 @@ class StartupMemory(
                         if (vehicle.readings.value[key]?.raw == null && key !in originals) continue
                         val r = restoreOne(key, want)
                         _results.value = _results.value + (key to r)
-                        if (r.ok) ok++ else failed += title
+                        if (r.ok) ok++ else { failed += title; failedKeys += key }
                     }
                     android.util.Log.e("SharkCar", "restore BYD defaults: ok=$ok failed=$failed")
-                    prefs.bydOriginals = emptyMap()
+                    // Kept for the ones that didn't go back, so a second try still knows their values.
+                    prefs.bydOriginals = originals.filterKeys { it in failedKeys }
                     kotlinx.coroutines.withContext(Dispatchers.Main) { onDone(ok, failed) }
                 } finally {
                     _running.value = false
@@ -167,9 +185,10 @@ class StartupMemory(
         }
     }
 
-    private suspend fun restoreOne(key: String, label: String): Result {
+    private suspend fun restoreOne(key: String, label: String, stillWanted: () -> Boolean = { true }): Result {
         val now = System.currentTimeMillis()
         repeat(5) { attempt ->
+            if (!stillWanted()) return Result(key, true, "Changed by you during start-up", now)
             val current = vehicle.readings.value[key]
             if (current?.raw != null && vehicle.labelFor(key, current.raw) == label) {
                 return Result(key, true, if (attempt == 0) "Already $label" else "Restored to $label", now)

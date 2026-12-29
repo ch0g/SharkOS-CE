@@ -182,22 +182,21 @@ class MotionRepository(private val ctx: Context, private val prefs: Prefs) : Sen
                 // This head unit's sensor lies flat: +z reads about +9.8 (up), x and y are horizontal (measured 14 Nov).
                 val norm = sqrt(gx * gx + gy * gy + gz * gz).coerceAtLeast(0.001f)
                 val tilt = Math.toDegrees(kotlin.math.acos((gz / norm).coerceIn(-1f, 1f).toDouble())).toFloat()
-                val fx = prefs.tiltFwdX
-                val fy = prefs.tiltFwdY
-                val learned = fx != 0f || fy != 0f
-                if (learned) {
-                    // Along the car (nose up = positive) and across it (right side down = positive).
-                    val along = gx * fx + gy * fy
-                    val across = gx * fy - gy * fx
-                    rawPitch = Math.toDegrees(atan2(along.toDouble(), gz.toDouble())).toFloat()
-                    rawRoll = Math.toDegrees(atan2(-across.toDouble(), gz.toDouble())).toFloat()
-                    val p = wrap180(rawPitch - prefs.pitchOffset)
-                    val r = wrap180(rawRoll - prefs.rollOffset)
-                    _motion.value = _motion.value.copy(tiltDeg = tilt, tiltLearned = true, pitch = p, roll = r)
-                    notePeaks(p, r)
-                } else {
-                    _motion.value = _motion.value.copy(tiltDeg = tilt, tiltLearned = false, pitch = null, roll = null)
-                }
+                // Forward along the car: learned from GPS on a drive if available, otherwise the sensor's +y axis.
+                // +y forward / +x right is the head unit's physical layout (the same axes another Shark 6 app uses for
+                // its 4WD inclinometer: pitch = atan2(y, z), roll = atan2(-x, z)), so pitch and roll show straight away.
+                val learned = prefs.tiltFwdX != 0f || prefs.tiltFwdY != 0f
+                val fx = if (learned) prefs.tiltFwdX else 0f
+                val fy = if (learned) prefs.tiltFwdY else 1f
+                // Along the car (nose up = positive) and across it (right side down = positive).
+                val along = gx * fx + gy * fy
+                val across = gx * fy - gy * fx
+                rawPitch = Math.toDegrees(atan2(along.toDouble(), gz.toDouble())).toFloat()
+                rawRoll = Math.toDegrees(atan2(-across.toDouble(), gz.toDouble())).toFloat()
+                val p = wrap180(rawPitch - prefs.pitchOffset)
+                val r = wrap180(rawRoll - prefs.rollOffset)
+                _motion.value = _motion.value.copy(tiltDeg = tilt, tiltLearned = true, pitch = p, roll = r)
+                notePeaks(p, r)
             }
             Sensor.TYPE_ROTATION_VECTOR -> {
                 SensorManager.getRotationMatrixFromVector(rotation, event.values)

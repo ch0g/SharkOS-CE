@@ -218,6 +218,10 @@ class MediaRepository(private val ctx: Context, private val scope: CoroutineScop
     private var aaArtist = ""
     private var aaArt: Bitmap? = null
     private var aaArtKey = ""
+    /** When the main Android Auto source (IAndroidAutoAppManager) last gave a song title; the second source fills in when it goes quiet. */
+    private var aaMainMetaAt = 0L
+    private var aaLink: AaMediaLink? = null
+    private var aaLinkLogged = false
     private var aaDurationMs = 0L
     private var aaPositionMs = 0L
     private var aaPositionRealtime = 0L
@@ -287,6 +291,7 @@ class MediaRepository(private val ctx: Context, private val scope: CoroutineScop
     /** Safe to call repeatedly (e.g. on every resume) — picks up access granted in Settings or directly. */
     fun start() {
         initProjectionServices()
+        if (aaLink == null) aaLink = runCatching { AaMediaLink(ctx) { mergeAaLink(it) } }.getOrNull()
 
         var has = canReadMediaSessions()
         if (!has) {
@@ -696,6 +701,32 @@ class MediaRepository(private val ctx: Context, private val scope: CoroutineScop
         aaSvcConnProxy = connProxy
     }
 
+    /**
+     * Fills Android Auto now-playing from the second source (AaMediaLink): the title and times when the main source has
+     * none or has been quiet for 15 s, the art whenever the main source has none for the same song.
+     */
+    private fun mergeAaLink(f: AaMediaLink.Frame) {
+        if (f.title.isEmpty() && !f.playing) return
+        if (!aaConnected && !f.playing) return   // phone gone: don't bring back the last song
+        val now = SystemClock.elapsedRealtime()
+        val mainQuiet = aaTitle.isBlank() || now - aaMainMetaAt > 15_000
+        var changed = false
+        if (mainQuiet && f.title.isNotEmpty()) {
+            if (aaTitle != f.title || aaArtist != f.artist) { aaTitle = f.title; aaArtist = f.artist; changed = true }
+            if (f.durationMs > 0) aaDurationMs = f.durationMs
+            aaPositionMs = f.positionMs; aaPositionRealtime = now
+            if (aaPlaying != f.playing) { aaPlaying = f.playing; changed = true }
+            if (f.playing) aaConnected = true
+            if (aaArtKey != "link|" + f.artKey) { aaArtKey = "link|" + f.artKey; aaArt = f.art; changed = true }
+        } else if (aaArt == null && f.art != null && (f.title.isEmpty() || f.title == aaTitle)) {
+            aaArt = f.art; changed = true
+        }
+        if (changed) {
+            if (!aaLinkLogged) { aaLinkLogged = true; Log.e("SharkCar", "AA media link: filled now-playing (title=${f.title.isNotEmpty()} art=${f.art != null})") }
+            update()
+        }
+    }
+
     private fun clearAaMediaState() {
         aaTitle = ""
         aaArtist = ""
@@ -1041,6 +1072,7 @@ class MediaRepository(private val ctx: Context, private val scope: CoroutineScop
 
             if (song.isNotEmpty()) {
                 aaTitle = song
+                aaMainMetaAt = SystemClock.elapsedRealtime()
             }
             aaArtist = when {
                 artist.isNotEmpty() -> artist

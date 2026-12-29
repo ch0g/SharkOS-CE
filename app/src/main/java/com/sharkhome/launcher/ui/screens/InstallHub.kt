@@ -96,7 +96,7 @@ fun InstallScreen() {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 T("Install apps", 32, FontWeight.Medium)
-                T("Every install grants the app its permissions and special access.", 16, color = C.InkMuted)
+                T("Apps installed here get every permission they ask for, so only install ones you trust.", 16, color = C.InkMuted)
             }
             LineSegmented(listOf("Get apps", "Files", "Web browser"), tab, { tab = it }, Modifier.width(520.dp), height = 52.dp)
         }
@@ -113,17 +113,11 @@ fun InstallScreen() {
 
 @Composable
 private fun GetAppsTab(installer: AppInstaller, openWeb: (String) -> Unit) {
-    val dev = remember { installer.device() }
     val wifi = remember { installer.onWifi() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        DCard(Modifier.fillMaxWidth(), padding = 16.dp, spacing = 4.dp) {
-            T(if (wifi) "Install these apps over Wi-Fi" else "You're on mobile data right now. Connect to Wi-Fi before downloading", 18, FontWeight.SemiBold, if (wifi) C.Ink else C.Alert)
-            T("These downloads are large (Firefox is about 135 MB, Morphe about 50 MB, App Manager about 28 MB). Use Wi-Fi so they don't use the car's cell data.", 15, color = C.InkSecondary, maxLines = 3)
-        }
-        DCard(Modifier.fillMaxWidth(), padding = 20.dp, spacing = 6.dp) {
-            T("This head unit", 18, FontWeight.SemiBold)
-            T("Android ${dev.android} (API ${dev.api}) · ${dev.abi} · ${dev.dpi} dpi", 16)
-            T("Which APK to install: " + dev.advice, 15, color = C.InkSecondary, maxLines = 3)
+        if (!wifi) DCard(Modifier.fillMaxWidth(), padding = 16.dp, spacing = 4.dp) {
+            T("You're on mobile data", 18, FontWeight.SemiBold, C.Alert)
+            T("These downloads are large (up to about 135 MB). Connect to Wi-Fi first.", 15, color = C.InkSecondary, maxLines = 2)
         }
         STORE_APPS.forEach { StoreCard(it, installer, openWeb) }
         InstallRequestsCard()
@@ -154,7 +148,7 @@ private fun StoreCard(app: StoreApp, installer: AppInstaller, openWeb: (String) 
     }
     LaunchedEffect(Unit) {
         refreshInstalled()
-        runCatching { installer.latest(app) }.onSuccess { release = it }.onFailure { error = it.message }
+        if (!app.viaAurora) runCatching { installer.latest(app) }.onSuccess { release = it }.onFailure { error = it.message }
     }
 
     val rel = release
@@ -163,17 +157,20 @@ private fun StoreCard(app: StoreApp, installer: AppInstaller, openWeb: (String) 
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 T(app.title, 22, FontWeight.SemiBold)
-                T(app.blurb, 15, color = C.InkSecondary, maxLines = 2)
-                T((if (app.mozilla != null) "archive.mozilla.org" else "github.com/${app.repo}"), 13, color = C.InkMuted)
+                T(app.blurb, 15, color = C.InkSecondary, maxLines = 3)
+                T(app.source, 13, color = C.InkMuted)
             }
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 T(if (installed != null) "Installed v$installed" else "Not installed", 15, FontWeight.Medium, if (installed != null) C.Ok else C.InkMuted)
-                T(rel?.let { "Latest ${it.tag}${if (it.published.isNotBlank()) " · ${it.published}" else ""}" } ?: (error ?: "Checking GitHub…"), 14, color = if (error != null) C.Alert else C.InkMuted)
+                if (!app.viaAurora) T(rel?.let { "Latest ${it.tag}${if (it.published.isNotBlank()) " · ${it.published}" else ""}" } ?: (error ?: "Checking…"), 14, color = if (error != null) C.Alert else C.InkMuted)
             }
         }
-        T("Which version: " + app.advice, 14, color = C.InkMuted, maxLines = 3)
-        rel?.let { T("File: ${it.apkName} (${formatSize(it.apkSize)})", 14, color = C.InkMuted) }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        rel?.let { T("${formatSize(it.apkSize)} download", 14, color = C.InkMuted) }
+        if (app.viaAurora && installer.isBuiltIn(app.pkg!!)) T("This car has BYD's own ${app.title} built in. The ordinary app can't replace it or be installed beside it.", 15, color = C.InkSecondary, maxLines = 2)
+        else if (app.viaAurora) DButton("Open in Aurora Store", {
+            try { installer.openInAurora(app.pkg!!); result = null } catch (e: Exception) { okResult = false; result = if (e is IllegalStateException) "Install Aurora Store first, then open it once and choose Anonymous." else "Aurora Store didn't open" }
+        }, style = BtnStyle.Primary, minWidth = 300.dp)
+        else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             DButton(
                 text = when {
                     busy != null -> busy!!
@@ -202,7 +199,7 @@ private fun StoreCard(app: StoreApp, installer: AppInstaller, openWeb: (String) 
                 },
                 style = BtnStyle.Primary, minWidth = 300.dp,
             )
-            DButton("Release notes", { rel?.let { openWeb(it.pageUrl) } ?: openWeb(if (app.mozilla != null) "https://www.mozilla.org/firefox/android/notes/" else "https://github.com/${app.repo}/releases") }, style = BtnStyle.Lightest)
+            DButton("Release notes", { rel?.let { openWeb(it.pageUrl) } ?: openWeb(app.notesUrl) }, style = BtnStyle.Lightest)
             if (busy == "Downloading…" && progress >= 0f) T("${(progress * 100).toInt()} %", 16, color = C.InkSecondary)
         }
         result?.let { T(it, 15, FontWeight.Medium, if (okResult) C.Ok else C.Alert, maxLines = 3) }
@@ -383,7 +380,7 @@ private fun WebTab(installer: AppInstaller, pending: String?, consumed: () -> Un
             }
         }.getOrNull()
     }
-    DisposableEffect(Unit) { onDispose { web?.stopLoading() } }
+    DisposableEffect(Unit) { onDispose { web?.run { stopLoading(); (parent as? android.view.ViewGroup)?.removeView(this); destroy() } } }
     BackHandler(enabled = canBack) { web?.goBack() }
     LaunchedEffect(pending) { pending?.let { web?.loadUrl(it); consumed() } }
 

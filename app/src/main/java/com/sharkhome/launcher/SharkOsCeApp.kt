@@ -28,7 +28,9 @@ class SharkOsCeApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        com.sharkhome.launcher.system.ProblemReport.watch(this)
         container = AppContainer(this)
+        container.begin()
         com.sharkhome.launcher.system.UsbDebugging.startWatchdog(this) { container.prefs.keepAdbOn }
         if (container.prefs.autoStart) StartupService.start(this)
         container.updater.checkIfStale()
@@ -70,17 +72,30 @@ class AppContainer(val app: Application) {
     val explorer = CarExplorer(app, scope, carAdapter, bydAuto)
     val startupMemory = StartupMemory(scope, vehicle, prefs)
     val adb = com.sharkhome.launcher.system.LocalAdb(app).also { audio.adb = it; media.adb = it }
+    private val firstSetup = !prefs.setupDone
+    init { adb.holdOff = { firstSetup && !prefs.setupDone } }
     val updater = com.sharkhome.launcher.system.AppUpdater(app, scope, prefs, adb)
-    val dashcam = com.sharkhome.launcher.dashcam.DashCamEngine(app, scope, adb, vehicle) { motion.fix.value }
+    val dashcam = com.sharkhome.launcher.dashcam.DashCamEngine(app, scope, adb, vehicle, prefs) { motion.fix.value }
+
+    val companion = com.sharkhome.launcher.companion.CompanionServer(app, scope, prefs, dashcam, adb, nav, haSetupServer) {
+        com.sharkhome.launcher.system.AppInstaller(app, adb, com.sharkhome.launcher.system.AppPermissions(app, adb))
+    }
 
     val topBarIcon = com.sharkhome.launcher.system.TopBarIcon(app, scope, dashcam, adb)
 
-    init {
+    /** Starts the background parts. After construction, because they look the container up through the app. */
+    fun begin() {
+        dashcam.begin()
         topBarIcon.start()
+        companion.begin()
         // Keeps the cluster (second) screen widgets fed with live car data, whichever screen is open.
         // Installs/updates the bundled wake helper a little after start-up (silent, over the head unit's own adb).
         scope.launch { kotlinx.coroutines.delay(25_000); updater.ensureHelperInstalled() }
         com.sharkhome.launcher.car.CampMode.configure(app, scope)
+        com.sharkhome.launcher.car.BlindSpot.configure(app, scope)
+        com.sharkhome.launcher.car.HomeCamera.configure(app, scope)
+        com.sharkhome.launcher.system.ReverseReturn.configure(app, scope)
+        com.sharkhome.launcher.system.ReverseReturn.prepare(app, scope)
         com.sharkhome.launcher.car.TestLabBridge.configure(app, scope, theme = {
             // The cluster always uses a dark palette from the design tokens (Shark blue when that theme is chosen) and the accent.
             val p = if (prefs.themeMode == "shark") com.sharkhome.launcher.ui.Palette.Shark else com.sharkhome.launcher.ui.Palette.Dark
@@ -99,7 +114,7 @@ class AppContainer(val app: Application) {
                 mediaPlaying = np?.playing == true,
             )
             val bridge = com.sharkhome.launcher.car.TestLabBridge
-            val wantHa = bridge.layout.value.any { it.widget == com.sharkhome.launcher.car.ClusterWidget.HOME_ASSISTANT }
+            val wantHa = prefs.tabOn(com.sharkhome.launcher.settings.AppTab.HOME_ASSISTANT) && bridge.layout.value.any { it.widget == com.sharkhome.launcher.car.ClusterWidget.HOME_ASSISTANT }
             homeAssistant.clusterVisible = wantHa && bridge.presenting.value
             if (!wantHa) base else {
                 if (prefs.haConfigured) homeAssistant.start()
@@ -189,7 +204,28 @@ class NavLauncher(private val ctx: Context, private val prefs: Prefs) {
         }
     }
 
+    /**
+     * Shows a place in the car's navigation: the chosen map app when it takes addresses, then Waze or Maps, then BYD's own.
+     * Returns the app's name, or null when the car has none.
+     */
+    fun openPlace(place: Uri): String? = view(place, listOfNotNull(prefs.navPackage) + KNOWN_NAV + BYD_NAV_PKG)
+
+    /** Opens a web page in Firefox, or whichever browser there is. */
+    fun openWeb(link: String): Boolean = view(Uri.parse(link), listOf(FIREFOX)) != null
+
+    /** Names the app itself, because this head unit's "Open with" box closes without opening anything. */
+    private fun view(uri: Uri, wanted: List<String>): String? {
+        val pm = ctx.packageManager
+        val i = Intent(Intent.ACTION_VIEW, uri)
+        val all = pm.queryIntentActivities(i, android.content.pm.PackageManager.MATCH_ALL).map { it.activityInfo }.filter { it.packageName != ctx.packageName && it.packageName !in CATCHERS }
+        val a = wanted.firstNotNullOfOrNull { w -> all.firstOrNull { it.packageName == w } } ?: all.firstOrNull() ?: return null
+        return if (launch(i.setClassName(a.packageName, a.name), false)) a.loadLabel(pm).toString() else null
+    }
+
     companion object {
+        private const val FIREFOX = "org.mozilla.firefox"
+        /** Apps that take every link only to show what is in it. */
+        private val CATCHERS = setOf("io.github.muntashirakon.AppManager")
         private val KNOWN_NAV = listOf("com.google.android.apps.maps", "com.waze", "com.here.app.maps", "com.sygic.aura")
         const val BYD_NAV_PKG = "com.neusoft.na.navigation"
         const val BYD_NAV_ACTIVITY = "com.neusoft.na.mots.MainActivity"

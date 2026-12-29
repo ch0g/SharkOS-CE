@@ -56,6 +56,7 @@ class Ic(val paths: List<String>, val stroked: Boolean = true, val viewBox: Floa
         val Bell = Ic(listOf("M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9", "M13.73 21a2 2 0 0 1-3.46 0"))
         /** Phone projection (Android Auto / CarPlay): a navigation arrow. */
         val Projection = Ic(listOf("M12 3 4 21l8-4 8 4z"))
+        val Phone = Ic(listOf(rect(6f, 2f, 12f, 20f, 2f), "M11 18h2"))
         val Back = Ic(listOf("M9 14 4 9l5-5", "M4 9h10a6 6 0 0 1 0 12h-3"))
         val Lock = Ic(listOf("M7 10V8a5 5 0 0 1 10 0v2h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zm2 0h6V8a3 3 0 0 0-6 0z"), stroked = false)
         val Headlight = Ic(listOf("M13 6c4 0 7 2.7 7 6s-3 6-7 6c-1 0-1.5-.5-1.5-1.5v-9C11.5 6.5 12 6 13 6z", "M3 8h6M3 12h6M3 16h6"))
@@ -135,6 +136,8 @@ class Ic(val paths: List<String>, val stroked: Boolean = true, val viewBox: Floa
         val SeatHeat = Ic(listOf("M7 21v-4h9l2 4", "M6 17 4.5 9.5a2 2 0 0 1 3.9-.9L10 14h6", "M12 3c1 1.2 1 2.3 0 3.5s-1 2.3 0 3.5M16 3c1 1.2 1 2.3 0 3.5s-1 2.3 0 3.5M20 3c1 1.2 1 2.3 0 3.5s-1 2.3 0 3.5"))
         /** Seat in profile with air flowing up through it. */
         val SeatVent = Ic(listOf("M7 21v-4h9l2 4", "M6 17 4.5 9.5a2 2 0 0 1 3.9-.9L10 14h6", "M13 10V3m0 0-2 2m2-2 2 2M18 10V3m0 0-2 2m2-2 2 2"))
+        /** Up and down arrows: uses the internet. */
+        val Data = Ic(listOf("M8 20V5m0 0L4 9m4-4 4 4", "M16 4v15m0 0 4-4m-4 4-4-4"))
         val Gear = Ic(listOf("M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z", "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"))
         val Shield = Ic(listOf("M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z", "m9 12 2 2 4-4"))
 
@@ -233,10 +236,10 @@ fun T(
     )
 }
 
-/** Uppercase section label: PRESETS, FAVOURITE APPS, GO TO. */
+/** Small section label above a group. */
 @Composable
 fun Eyebrow(text: String, modifier: Modifier = Modifier) {
-    T(text.uppercase(), 14, color = C.InkMuted, spacing = 0.08f, modifier = modifier)
+    T(text, 16, FontWeight.Medium, C.InkSecondary, modifier = modifier)
 }
 
 // ---------------------------------------------------------------- containers

@@ -41,7 +41,7 @@ fun SupportCard(modifier: Modifier = Modifier) {
     DCard(modifier.fillMaxWidth(), spacing = 12.dp) {
         T("Enjoying SharkOS-CE?", 24, FontWeight.Medium)
         T(
-            "It's a free project built in spare time for the Shark 6. If it's useful to you, you can buy the developer a coffee on Ko-fi. Thank you!",
+            "It's free and made in spare time. If you find it useful, you can shout a coffee on Ko-fi.",
             16,
             color = C.InkMuted,
             maxLines = 3,

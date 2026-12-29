@@ -38,8 +38,8 @@ android {
         applicationId = "com.sharkhome.launcher"
         minSdk = 29
         targetSdk = 35
-        versionCode = 170
-        versionName = "0.7"
+        versionCode = 184
+        versionName = "0.7.5"
         // The Shark 6 head unit is arm64; shipping only that keeps MapLibre's native library from adding ~30 MB.
         ndk { abiFilters += "arm64-v8a" }
         buildConfigField("String", "STADIA_KEY", "\"$stadiaKey\"")
@@ -108,8 +108,11 @@ dependencies {
     implementation("dev.mobile:dadb:1.2.9")
     // Vector maps for the dashboard card (OpenFreeMap styles: no account or key needed).
     implementation("org.maplibre.gl:android-sdk:11.8.2")
+    // Draws the QR code on Report a problem.
+    implementation("com.google.zxing:core:3.5.3")
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("org.junit.jupiter:junit-jupiter:5.7.2")
+    testImplementation("org.json:json:20240303")
 }
 
 // Bundle the wake helper (package tunein.player) inside the app, so SharkOS-CE can install it itself over the head

@@ -156,7 +156,7 @@ fun DashCamScreen() {
             Box(Modifier.weight(1f))
             DButton(
                 if (status.running) "Stop recording" else "Start recording",
-                { scope.launch { if (status.running) engine.stop(byUser = true) else engine.start() } },
+                { engine.launch { if (status.running) engine.stop(byUser = true) else engine.start() } },
                 style = if (status.running) BtnStyle.Dark else BtnStyle.Primary, height = 52.dp, minWidth = 190.dp,
             )
             DButton(
@@ -175,7 +175,7 @@ fun DashCamScreen() {
             DButton(
                 "Save last ${cfg.saveMinutes} min",
                 {
-                    scope.launch {
+                    engine.launch {
                         toast = "Saving the last ${cfg.saveMinutes} minutes…"
                         val n = engine.saveLastMinutes()
                         toast = if (n > 0) "Saved the last ${cfg.saveMinutes} minutes ($n clips) to Saved." else "Nothing to save yet. Start recording first."
@@ -194,7 +194,7 @@ fun DashCamScreen() {
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (tab) {
-                0 -> LiveTab(engine, trips)
+                0 -> LiveTab(engine, trips, tripsLoaded)
                 1 -> LibraryTab(engine, trips.filter { !it.moment }, "No trips yet. Drives appear here once recording has run for a minute.")
                 2 -> LibraryTab(engine, trips.filter { it.moment || it.kept }, "Nothing saved. Use Save last ${cfg.saveMinutes} min, or Keep on a trip.")
                 3 -> PhotosTab(engine, photoRefresh)
@@ -289,7 +289,7 @@ private fun RecPill(running: Boolean, startedMs: Long, busy: String?) {
 // ------------------------------------------------------------------ live
 
 @Composable
-private fun LiveTab(engine: DashCamEngine, trips: List<Trip>) {
+private fun LiveTab(engine: DashCamEngine, trips: List<Trip>, tripsLoaded: Boolean) {
     val settings by engine.settings.collectAsState()
     val status by engine.status.collectAsState()
     val cams = settings.cams.sortedBy { it.ordinal }
@@ -347,7 +347,7 @@ private fun LiveTab(engine: DashCamEngine, trips: List<Trip>) {
                 Eyebrow("Loop storage")
                 val frac = if (storage.limitBytes > 0) storage.loopBytes.toFloat() / storage.limitBytes else 0f
                 ThinBar(frac, color = LocalAccent.current, height = 8.dp)
-                T("${bytesText(storage.loopBytes)} of ${settings.storageGb} GB used · ${bytesText(storage.freeBytes)} free", 16, color = C.InkSecondary, maxLines = 2)
+                T(if (!tripsLoaded) "Counting…" else "${bytesText(storage.loopBytes)} of ${settings.storageGb} GB used · ${bytesText(storage.freeBytes)} free", 16, color = C.InkSecondary, maxLines = 2)
                 T("${settings.storageGb} GB holds about ${"%.0f".format(DashCamEngine.loopHours(settings.storageGb, settings.cams.size, settings.quality))} hours of driving", 15, color = C.InkMuted, maxLines = 1)
                 T("Folder: ${settings.storagePath}", 15, FontWeight.Medium, C.Ink, maxLines = 1)
             }

@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -234,11 +235,20 @@ class WeatherRepository(
         }
     }
 
-    fun start() {
+    private val wanted = MutableStateFlow(false)
+
+    /** On while a Weather widget is on the home screen: only then is the forecast fetched. */
+    fun setWanted(on: Boolean) {
+        wanted.value = on
+        if (on) start()
+    }
+
+    private fun start() {
         if (started) return
         started = true
         scope.launch(Dispatchers.IO) {
             while (isActive) {
+                wanted.first { it }
                 val target = resolveTarget()
                 if (target != null) {
                     val modeChanged = lastWasPinned != null && lastWasPinned != target.isPinned

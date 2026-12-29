@@ -25,7 +25,11 @@ import kotlin.math.roundToInt
 
 data class Reading(val key: String, val raw: Double?, val value: Double?, val source: String?, val error: String?)
 
-data class WriteResult(val key: String, val sent: Boolean, val confirmed: Boolean, val message: String)
+data class WriteResult(
+    val key: String, val sent: Boolean, val confirmed: Boolean, val message: String,
+    /** When it happened: makes a repeat of the same result a new one, and lets a screen ignore old ones. */
+    val at: Long = System.currentTimeMillis(),
+)
 
 /**
  * One place for every car value. Polls all signals in [CarCodes] every 1.0 s, and writes
@@ -49,7 +53,7 @@ class VehicleRepository(
     /** Minutes until charging finishes, or null when not charging / unknown. */
     val chargeMinutesLeft: StateFlow<Int?> = _chargeMinutesLeft
 
-    private val rangeEstimator = RangeEstimator(ctx)
+    private val rangeEstimator = RangeEstimator(ctx) { prefs.fuelTankL }
     private val _realRange = MutableStateFlow<RealRange?>(null)
     /** Range left from this car's own measured use (see [RangeEstimator]); null until the first poll. */
     val realRange: StateFlow<RealRange?> = _realRange
@@ -61,6 +65,12 @@ class VehicleRepository(
 
     /** True while the app's screen is showing. In the background the slow pass runs every 10 s and the fast one stops. */
     @Volatile var uiVisible = false
+    /**
+     * Fast keys still read every [FAST_MS] while the app is in the background (another app in front), for features that
+     * work behind other apps: the cluster side camera (indicator), the home camera and the reverse return (gear, speed).
+     * Empty = nothing (the slow pass skips the fast keys, so they would otherwise not update at all in the background).
+     */
+    @Volatile var backgroundFastKeys: Set<String> = emptySet()
 
     /** When each key was last written, so a poll pass that started earlier can't put the old value back. */
     private val writtenAt = ConcurrentHashMap<String, Long>()
@@ -92,14 +102,15 @@ class VehicleRepository(
         // don't wait for the slow pass. Indicators flash at ~1.5 Hz and the speed should look live.
         scope.launch(Dispatchers.IO) {
             while (isActive) {
-                if (uiVisible) try { pollFast() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (t: Throwable) { Log.e(TAG, "fast poll failed: $t") }
+                val keys = if (uiVisible) FAST_KEYS else backgroundFastKeys
+                if (keys.isNotEmpty()) try { pollFast(keys) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (t: Throwable) { Log.e(TAG, "fast poll failed: $t") }
                 delay(FAST_MS)
             }
         }
     }
 
-    private fun pollFast() {
-        val fresh = FAST_KEYS.mapNotNull { key ->
+    private fun pollFast(keys: Set<String> = FAST_KEYS) {
+        val fresh = keys.mapNotNull { key ->
             val sig = codes.signals[key] ?: return@mapNotNull null
             val hold = writeHoldUntil[key]
             if (hold != null && System.currentTimeMillis() < hold) null else key to read(sig)
@@ -174,7 +185,9 @@ class VehicleRepository(
 
     fun value(key: String): Double? = _readings.value[key]?.value
 
-    fun isClimateSynced(): Boolean = prefs.climateSync
+    /** Sync as the car reports it (it can be changed in BYD's own climate too); our last choice until it answers. */
+    fun isClimateSynced(): Boolean =
+        labelFor("climate.dualSync", _readings.value["climate.dualSync"]?.raw)?.let { it == "on" } ?: prefs.climateSync
 
     fun setClimateSync(synced: Boolean) {
         prefs.climateSync = synced
@@ -211,13 +224,22 @@ class VehicleRepository(
      * updating the UI immediately and coalescing rapid taps into a single vehicle write.
      */
     fun nudgeAsync(key: String, delta: Double) {
+        // In Sync the driver's temperature sets both sides. Writing the passenger's one makes the car leave Sync.
+        val synced = (key == "climate.tempDriver" || key == "climate.tempPassenger") && isClimateSynced()
+        val target = if (synced) "climate.tempDriver" else key
         // Unknown current value (car service not connected yet): don't guess a temperature and send it.
-        val cur = _readings.value[key]?.value ?: return
-        val target = cur + delta
-        setAsync(key, target, debounceMs = 250L)
-        if (key.startsWith("climate.temp") && prefs.climateSync) {
-            val otherKey = if (key == "climate.tempDriver") "climate.tempPassenger" else "climate.tempDriver"
-            setAsync(otherKey, target, debounceMs = 250L)
+        val cur = _readings.value[target]?.value ?: return
+        setAsync(target, cur + delta, debounceMs = 250L)
+        if (synced) mirrorDriverTemp()
+    }
+
+    /** Shows the driver's temperature on the passenger side straight away. The car copies it across itself in Sync. */
+    fun mirrorDriverTemp() {
+        writeHoldUntil["climate.tempPassenger"] = System.currentTimeMillis() + 2500L
+        _readings.update { map ->
+            val driver = map["climate.tempDriver"] ?: return@update map
+            val prev = map["climate.tempPassenger"] ?: return@update map
+            map + ("climate.tempPassenger" to prev.copy(raw = driver.raw, value = driver.value))
         }
     }
 
@@ -229,7 +251,8 @@ class VehicleRepository(
         val sig = codes.signals[key]
         if (raw != null && sig != null) {
             val v = raw * sig.scale + sig.offset
-            writeHoldUntil[key] = System.currentTimeMillis() + 1500L
+            // At least as long as the car takes to report this one, or the switch would flip back and then forward again.
+            writeHoldUntil[key] = System.currentTimeMillis() + maxOf(1500L, sig.confirmMs + 700L)
             _readings.update { map ->
                 val prev = map[key]
                 map + (key to Reading(key, raw.toDouble(), v, prev?.source ?: "optimistic", null))
@@ -429,7 +452,6 @@ class VehicleRepository(
 
     companion object {
         const val ROAD_MODE = "drive.roadMode"
-        /** ESC may be switched off from the Drive tab only at or below this speed. */
         const val TAG = "SharkCar"
         /** Read every [FAST_MS] instead of once a second. */
         val FAST_KEYS = setOf("vehicle.speedKmh", "light.turnSignal", "light.brakeLamp", "vehicle.brake", "vehicle.gear", "vehicle.powerKw", "pedal.accelerator", "pedal.brake", "chassis.steeringAngle")

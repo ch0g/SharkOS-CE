@@ -96,12 +96,18 @@ fun ClimateScreen(onNavigate: (Screen) -> Unit) {
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     T("Climate", 32, FontWeight.Medium, lineHeight = 38)
-                    T(
-                        last?.message ?: listOf(climateTemps(car), "Every change is checked against what the car reports").filter { it.isNotBlank() }.joinToString(" · "),
-                        15, color = if (last?.confirmed == true) C.Ok else C.InkMuted,
-                    )
+                    // The temperatures, unless a climate change has just failed.
+                    val failed = last?.takeIf { !it.confirmed && (it.key.startsWith("climate.") || it.key.startsWith("seat.")) }
+                    var showFailed by remember { mutableStateOf(false) }
+                    androidx.compose.runtime.LaunchedEffect(failed) {
+                        val left = 8000 - (System.currentTimeMillis() - (failed?.at ?: 0L))
+                        showFailed = left > 0
+                        if (left > 0) { kotlinx.coroutines.delay(left); showFailed = false }
+                    }
+                    if (showFailed && failed != null) T("The car hasn't confirmed that change", 15, color = C.Warn)
+                    else T(climateTemps(car), 15, color = C.InkMuted)
                 }
-                DButton("Open BYD Climate", { c.apps.launchPackage("com.byd.hvac", "BYD climate") }, height = 52.dp)
+                DButton("Open BYD climate", { c.apps.launchPackage("com.byd.hvac", "BYD climate") }, height = 52.dp)
                 DButton("Done", { onNavigate(Screen.DASHBOARD) }, style = BtnStyle.Dark, minWidth = 120.dp, height = 52.dp)
             }
 
@@ -164,16 +170,16 @@ private fun SeatCard(car: Car, who: String, modifier: Modifier) {
     DCard(modifier, spacing = 20.dp) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             T(who, 24, FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            if (who == "Passenger" && c.prefs.climateSync) {
+            if (who == "Passenger" && c.vehicle.isClimateSynced()) {
                 Box(Modifier.clip(Radius4).background(LocalAccent.current.copy(alpha = 0.15f)).padding(horizontal = 8.dp, vertical = 3.dp)) {
-                    T("SYNCED TO DRIVER", 14, FontWeight.Bold, color = LocalAccent.current)
+                    T("Synced", 14, FontWeight.Bold, color = LocalAccent.current)
                 }
             }
         }
         TempStepper(car, who, Modifier.fillMaxWidth(), big = true)
         T("Seat", 16, color = C.InkSecondary)
         SeatControl(car, who, Modifier.weight(1f, fill = false).heightIn(min = 120.dp, max = 240.dp).fillMaxWidth())
-        T("Tap to step off → low → high. Heat and vent can't run together.", 14, color = C.InkMuted, maxLines = 2)
+        T("Each tap goes to low, high, then off. Heat and vent can't run together.", 14, color = C.InkMuted, maxLines = 2)
     }
 }
 
@@ -210,7 +216,7 @@ private fun CentreCard(car: Car, modifier: Modifier) {
             Modifier.weight(1f, fill = false).heightIn(min = 80.dp, max = 130.dp).fillMaxWidth(),
             height = Dp.Unspecified,
         )
-        if (!on) T("Most controls start the climate when tapped, as in BYD's own app.", 14, color = accent.copy(alpha = 0.9f))
+        if (!on) T("Tapping a control turns the climate on.", 14, color = C.InkMuted)
     }
 }
 
@@ -226,8 +232,8 @@ private fun PresetCard(car: Car, onAdd: () -> Unit, onEdit: (Int, ClimatePreset)
     DCard(Modifier.fillMaxWidth(), padding = 14.dp) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.width(172.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f))) {
-                T("Presets ($totalCount)", 19, FontWeight.SemiBold)
-                T("Hold custom to edit/delete", 13, color = C.InkMuted, maxLines = 2)
+                T("Presets", 19, FontWeight.SemiBold)
+                T("Hold your own to edit", 14, color = C.InkMuted, maxLines = 2)
             }
             LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(builtIns, key = { "builtin_${it.name}" }) { p ->
@@ -254,8 +260,8 @@ private fun FavouriteAppsBar(onNavigate: (Screen) -> Unit) {
             Column(Modifier.width(172.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f))) {
                 T("Favourite apps", 19, FontWeight.SemiBold)
                 T(
-                    if (favs.isEmpty()) "Pin apps on the Apps page" else "Tap to open · hold to remove",
-                    13,
+                    if (favs.isEmpty()) "Pin apps on the Apps page" else "Hold to remove",
+                    14,
                     color = C.InkMuted,
                     maxLines = 2,
                 )

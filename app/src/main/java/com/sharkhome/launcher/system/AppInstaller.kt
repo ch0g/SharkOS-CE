@@ -25,7 +25,22 @@ class StoreApp(
     val pkg: String?,
     /** Set for apps Mozilla publishes itself (not on GitHub): the folder name on archive.mozilla.org, e.g. "fenix". */
     val mozilla: String? = null,
-)
+    /** Set for apps released on GitLab: the project number. */
+    val gitlab: Int? = null,
+    /** Which file to take when a release has several that would run here. */
+    val pick: Regex? = null,
+    /** Only on Google Play, so Aurora Store fetches it. */
+    val viaAurora: Boolean = false,
+    /** Set for apps kept in a folder on the developer's server that always holds the latest release. */
+    val folder: String? = null,
+) {
+    val source get() = when { viaAurora -> "Google Play, through Aurora Store"; mozilla != null -> "archive.mozilla.org"; gitlab != null -> "gitlab.com/$repo"; folder != null -> "videolan.org"; else -> "github.com/$repo" }
+    val notesUrl get() = when { mozilla != null -> "https://www.mozilla.org/firefox/android/notes/"; gitlab != null -> "https://gitlab.com/$repo/-/releases"; folder != null -> "https://www.videolan.org/vlc/download-android.html"; else -> "https://github.com/$repo/releases" }
+}
+
+const val AURORA = "com.aurora.store"
+/** The ordinary build, not the Huawei (hw) or preload ones beside it. */
+private val AURORA_FILE = Regex("AuroraStore-\\d[\\d.]*\\.apk")
 
 val STORE_APPS = listOf(
     StoreApp(
@@ -33,6 +48,23 @@ val STORE_APPS = listOf(
         "mozilla/firefox-android",
         "Mozilla's own release for this unit's processor (arm64 on the car), straight from Mozilla's server. About 135 MB, so use Wi-Fi.",
         "org.mozilla.firefox", mozilla = "fenix",
+    ),
+    StoreApp(
+        "aurora", "Aurora Store", "Free apps from Google Play, without a Google account. Apps that need Google Play services may not work.",
+        "AuroraOSS/AuroraStore",
+        "The developer's own build. Open it once and choose Anonymous.",
+        AURORA, gitlab = 6922885, pick = AURORA_FILE,
+    ),
+    StoreApp(
+        "waze", "Waze", "Navigation with live traffic and reports. It's only on Google Play, so Aurora Store fetches it.",
+        "", "Install Aurora Store first.", "com.waze", viaAurora = true,
+    ),
+    StoreApp("spotify", "Spotify", "Music and podcasts. It's only on Google Play, so Aurora Store fetches it.", "", "Install Aurora Store first.", "com.spotify.music", viaAurora = true),
+    StoreApp("plex", "Plex", "Plays films, series and music from your own Plex server. It's only on Google Play, so Aurora Store fetches it.", "", "Install Aurora Store first.", "com.plexapp.android", viaAurora = true),
+    StoreApp(
+        "vlc", "VLC", "Plays nearly any video or music file, from the car, a USB stick or your home network.",
+        "", "VideoLAN's own arm64 build.", "org.videolan.vlc",
+        folder = "https://download.videolan.org/pub/videolan/vlc-android/last/", pick = Regex("VLC-Android-(\\d[\\d.]*)-arm64-v8a\\.apk"),
     ),
     StoreApp(
         "appmanager", "App Manager", "Inspect, back up and manage apps, permissions and tracking, using this unit's ADB.",
@@ -45,6 +77,12 @@ val STORE_APPS = listOf(
         "MorpheApp/morphe-manager",
         "Install the latest stable release (not a -dev build). The universal APK runs on Android 8 and later, so it suits Android 11.",
         "app.morphe.manager",
+    ),
+    StoreApp(
+        "microg", "Morphe MicroG", "Google sign-in for apps patched with Morphe, such as YouTube. Ordinary apps can't use it, and the car may refuse to add a Google account.",
+        "MorpheApp/morphe-microg",
+        "The arm64 build with an app icon, which you need to sign in.",
+        "app.morphe.android.gms", pick = Regex("-icon-arm64"),
     ),
 )
 
@@ -69,11 +107,11 @@ class AppInstaller(private val ctx: Context, private val adb: LocalAdb, private 
 
     /** Latest stable GitHub release of [repo] and the APK to install from it (universal / arm64 preferred). */
     suspend fun latest(app: StoreApp): ReleaseInfo {
-        val repo = app.repo
-        val hit = releaseCache[repo]
+        val key = app.id
+        val hit = releaseCache[key]
         if (hit != null && System.currentTimeMillis() - hit.first < 10 * 60_000L) return hit.second
         return try {
-            (if (app.mozilla != null) fetchMozilla(app.mozilla) else fetchLatest(repo)).also { releaseCache[repo] = System.currentTimeMillis() to it }
+            (if (app.mozilla != null) fetchMozilla(app.mozilla) else if (app.gitlab != null) fetchGitLab(app) else if (app.folder != null) fetchFolder(app, app.folder) else fetchLatest(app.repo, app.pick)).also { releaseCache[key] = System.currentTimeMillis() to it }
         } catch (t: Throwable) {
             // GitHub allows 60 anonymous lookups an hour: fall back to the last answer rather than showing nothing
             hit?.second ?: throw t
@@ -92,6 +130,36 @@ class AppInstaller(private val ctx: Context, private val adb: LocalAdb, private 
         ReleaseInfo(ver, "Firefox $ver", "", name, url, head.contentLengthLong, "https://www.mozilla.org/firefox/android/notes/")
     }
 
+    private suspend fun fetchFolder(app: StoreApp, folder: String): ReleaseInfo = withContext(Dispatchers.IO) {
+        fun open(u: String) = (URL(u).openConnection() as HttpURLConnection).apply { connectTimeout = 10_000; readTimeout = 15_000 }
+        val f = app.pick!!.find(open(folder).inputStream.bufferedReader().use { it.readText() }) ?: error("The release has no APK file for this unit")
+        ReleaseInfo(f.groupValues[1], "${app.title} ${f.groupValues[1]}", "", f.value, folder + f.value, open(folder + f.value).apply { requestMethod = "HEAD" }.contentLengthLong, app.notesUrl)
+    }
+
+    /** GitLab keeps a release's files as links in its notes. */
+    private suspend fun fetchGitLab(app: StoreApp): ReleaseInfo = withContext(Dispatchers.IO) {
+        fun open(u: String) = (URL(u).openConnection() as HttpURLConnection).apply { connectTimeout = 10_000; readTimeout = 15_000; setRequestProperty("User-Agent", "SharkOS-CE") }
+        val c = open("https://gitlab.com/api/v4/projects/${app.gitlab}/releases?per_page=1")
+        if (c.responseCode !in 200..299) error("GitLab HTTP ${c.responseCode}")
+        val o = JSONArray(c.inputStream.bufferedReader().use { it.readText() }).optJSONObject(0) ?: error("No release published yet")
+        val path = Regex("\\((/uploads/[0-9a-f]+/([^/)]+))\\)").findAll(o.optString("description")).firstOrNull { app.pick == null || app.pick.matches(it.groupValues[2]) } ?: error("The release has no APK file attached")
+        val url = "https://gitlab.com/-/project/${app.gitlab}${path.groupValues[1]}"
+        val size = open(url).apply { requestMethod = "HEAD" }.contentLengthLong
+        ReleaseInfo(o.optString("tag_name"), o.optString("name"), o.optString("released_at").take(10), path.groupValues[2], url, size, app.notesUrl)
+    }
+
+    /** Shows an app's page in Aurora Store on this screen, ready to install. */
+    fun openInAurora(pkg: String) {
+        checkNotNull(installedVersion(AURORA)) { "The car needs Aurora Store first" }
+        ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=$pkg")).setPackage(AURORA).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    /**
+     * BYD builds its own copy of some apps in (Spotify). It has another signature, so the ordinary app can't replace it. That
+     * is still so after the copy has been removed, because only this user lost it.
+     */
+    fun isBuiltIn(pkg: String): Boolean = runCatching { ctx.packageManager.getApplicationInfo(pkg, android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES).flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0 }.getOrDefault(false)
+
     /** True when the unit is connected through Wi-Fi or Ethernet (not mobile data). */
     fun onWifi(): Boolean = runCatching {
         val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
@@ -99,7 +167,7 @@ class AppInstaller(private val ctx: Context, private val adb: LocalAdb, private 
         caps != null && (caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET))
     }.getOrDefault(true)
 
-    private suspend fun fetchLatest(repo: String): ReleaseInfo = withContext(Dispatchers.IO) {
+    private suspend fun fetchLatest(repo: String, pick: Regex?): ReleaseInfo = withContext(Dispatchers.IO) {
         val conn = (URL("https://api.github.com/repos/$repo/releases/latest").openConnection() as HttpURLConnection).apply {
             connectTimeout = 10_000; readTimeout = 15_000
             setRequestProperty("Accept", "application/vnd.github+json")
@@ -113,7 +181,7 @@ class AppInstaller(private val ctx: Context, private val adb: LocalAdb, private 
         }
         val o = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
         val assets = o.optJSONArray("assets") ?: JSONArray()
-        val apks = (0 until assets.length()).map { assets.getJSONObject(it) }.filter { it.optString("name").endsWith(".apk", true) }
+        val apks = (0 until assets.length()).map { assets.getJSONObject(it) }.filter { it.optString("name").let { n -> n.endsWith(".apk", true) && (pick == null || pick.containsMatchIn(n)) } }
         fun score(n: String): Int {
             val l = n.lowercase()
             return when {
@@ -137,16 +205,16 @@ class AppInstaller(private val ctx: Context, private val adb: LocalAdb, private 
         val part = File(dir, "$name.part")
         var current = url
         var conn: HttpURLConnection? = null
-        repeat(6) {
+        for (hop in 0 until 6) {
             val c = (URL(current).openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = false; connectTimeout = 15_000; readTimeout = 30_000
                 setRequestProperty("User-Agent", userAgent ?: "SharkOS-CE")
                 if (!cookie.isNullOrBlank()) setRequestProperty("Cookie", cookie)
             }
             if (c.responseCode in 300..399) {
-                val loc = c.getHeaderField("Location") ?: return@repeat
+                val loc = c.getHeaderField("Location") ?: break
                 c.disconnect(); current = URL(URL(current), loc).toString()
-            } else { conn = c; return@repeat }
+            } else { conn = c; break }
         }
         val c = conn ?: error("Too many redirects")
         if (c.responseCode !in 200..299) error("HTTP ${c.responseCode} downloading $name")
@@ -178,6 +246,10 @@ class AppInstaller(private val ctx: Context, private val adb: LocalAdb, private 
     }.getOrNull()
 
     fun installedVersion(pkg: String): String? = runCatching { ctx.packageManager.getPackageInfo(pkg, 0).versionName }.getOrNull()
+
+    /** The version of a built-in app that was removed from this user. */
+    fun removedBuiltIn(pkg: String): String? = if (installedVersion(pkg) != null || !isBuiltIn(pkg)) null else
+        runCatching { ctx.packageManager.getPackageInfo(pkg, android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES).versionName }.getOrNull()
 
     /**
      * Installs [path] with every runtime permission (pm install -g), then grants the special access the app asks for

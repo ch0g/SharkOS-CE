@@ -91,7 +91,6 @@ import java.util.Date
 import java.util.Locale
 
 // ---------------------------------------------------------------- model
-// ---------------------------------------------------------------- model
 
 /** Available grid dimensions for Home and Quick Controls screens. */
 enum class GridPreset(val id: String, val label: String, val shortLabel: String, val cols: Int, val rows: Int) {
@@ -137,6 +136,8 @@ data class WidgetType(
     val minH: Int = 1,
     val multiple: Boolean = false,
     val options: List<WidgetOption> = emptyList(),
+    /** What this widget uses the internet for; null when it works offline. Shown while customising. */
+    val data: String? = null,
 )
 
 const val GRID_COLS = 12
@@ -166,6 +167,8 @@ val HOME_LAYOUT_PRESETS: List<Pair<String, String>> = listOf(
 
 private fun opts(vararg p: Pair<String, String>) = p.map { WidgetOption(it.first, it.second) }
 
+private const val HA_DATA = "Asks your Home Assistant server for updates while the app is open. Away from home Wi-Fi that uses mobile data."
+
 // Lazy: it refers to QUICK_TILES, which is declared further down this file.
 val WIDGET_TYPES: List<WidgetType> by lazy { listOf(
     WidgetType("vehicle", "Shark 6", "Battery, fuel, range, power bar, tyres. Switches to the driving view in D/R.", 4, 8, 3, 3,
@@ -177,11 +180,13 @@ val WIDGET_TYPES: List<WidgetType> by lazy { listOf(
     WidgetType("media", "Media", "Now playing, volume, source and equaliser.", 4, 5, 3, 2,
         options = opts("controls" to "Track & controls", "volume" to "Volume", "source" to "Source", "eq" to "Sound (Dynaudio)")),
     WidgetType("map", "Map", "Live map, or projects Android Auto maps (Google Maps / Waze) when active.", 4, 3, 2, 2,
-        options = opts("speedo" to "Waze speedometer", "search" to "Navigate bar", "places" to "Home & Work")),
+        options = opts("speedo" to "Waze speedometer", "search" to "Navigate bar", "places" to "Home & Work"),
+        data = "Downloads map tiles as you drive into new areas. Android Auto and CarPlay maps use your phone's data instead."),
     WidgetType("shortcuts", "Apps & shortcuts", "Favourite apps plus Quick, Off-Road, Gauges, Vehicle and Apps.", 4, 3, 3, 1,
         options = opts("apps" to "Favourite apps", "pages" to "Page shortcuts")),
     WidgetType("weather", "Weather", "Live conditions, hourly & 7-day forecast, UV, wind and sun times.", 4, 3, 2, 2,
-        options = opts("location" to "Location & update time", "details" to "Humidity, UV & sun times", "forecast" to "Forecast strip")),
+        options = opts("location" to "Location & update time", "details" to "Humidity, UV & sun times", "forecast" to "Forecast strip"),
+        data = "Fetches a small forecast every 30 minutes, or when you've moved about 10 km."),
     WidgetType("gauge", "Gauge", "Any reading you like: speed, power, battery, tilt, tyres…", 3, 3, 2, 1, multiple = true),
     WidgetType("power", "Power", "Big power / regen bar that reacts to the pedal.", 4, 2, 2, 2),
     WidgetType("trip", "Trip", "This trip's distance, time and energy.", 3, 2, 2, 2),
@@ -189,7 +194,7 @@ val WIDGET_TYPES: List<WidgetType> by lazy { listOf(
     WidgetType("offroad", "Off-road", "Pitch, roll, drive mode and hill descent.", 3, 2, 2, 2),
     WidgetType("charging", "Charging", "Charge level, power and time to full.", 3, 2, 2, 2),
     WidgetType("tyres", "Tyres", "All four tyre pressures (and temperatures).", 4, 3, 2, 2, options = opts("temps" to "Tyre temperatures")),
-    WidgetType("tow", "Tow & Trailer", "Trailer Mode switch, trailer size, solo light check and Sport feel.", 4, 3, 3, 2),
+    WidgetType("tow", "Towing", "Trailer state, light check and Sport feel.", 4, 3, 3, 2),
     WidgetType("fuel_ext", "Fuel", "Litres left (from your tank size), fuel range and economy.", 3, 2, 2, 2),
     WidgetType("battery_12v", "12V & Energy Split", "12V battery voltage, HV health, SOC target and the last 50 km energy split.", 4, 2, 3, 2),
     WidgetType("chassis", "Steering & Pedals", "Live steering angle, throttle & brake bars and the feel settings.", 4, 2, 3, 2),
@@ -199,8 +204,8 @@ val WIDGET_TYPES: List<WidgetType> by lazy { listOf(
     WidgetType("windows", "Windows", "All four windows: open %, Open / Vent / Close each or all, plus Close on Lock & Rain.", 4, 3, 3, 2,
         options = opts("all_actions" to "Both fronts Open / Vent / Close buttons", "auto_switches" to "Close on Lock & Close in Rain")),
     WidgetType("door_lock", "Door Lock", "Lock and unlock all doors, with live door-ajar status.", 3, 2, 2, 1),
-    WidgetType("home_assistant", "Home Assistant", "Live sensors and one-tap controls from Home Assistant.", 4, 3, 2, 2, multiple = true),
-    WidgetType("ha_gauge", "HA Gauge", "Live dial or bar gauge for any numeric Home Assistant sensor (power, battery, temp…).", 3, 3, 2, 1, multiple = true),
+    WidgetType("home_assistant", "Home Assistant", "Live sensors and one-tap controls from Home Assistant.", 4, 3, 2, 2, multiple = true, data = HA_DATA),
+    WidgetType("ha_gauge", "HA Gauge", "Live dial or bar gauge for any numeric Home Assistant sensor (power, battery, temp…).", 3, 3, 2, 1, multiple = true, data = HA_DATA),
 ) }
 
 fun widgetType(id: String) = WIDGET_TYPES.firstOrNull { it.id == id }
@@ -416,7 +421,6 @@ fun HomeLayout(
     val ctx = LocalContext.current
     val c = ctx.container
     prefsTick()
-    LaunchedEffect(Unit) { c.weather.start() }
     val editing by HomeEdit.editing.collectAsState()
     val gridPreset = GridPreset.fromId(c.prefs.homeGridSize)
     val cols = gridPreset.cols
@@ -427,6 +431,10 @@ fun HomeLayout(
         val base = if (stored != null) parseGrid(stored, cols, rows) else rescaleGrid(migrateColumns(oldLayout), GRID_COLS, GRID_ROWS, cols, rows)
         base.ifEmpty { rescaleGrid(parseGrid(DEFAULT_GRID), GRID_COLS, GRID_ROWS, cols, rows) }
     }
+    // The forecast is only fetched while a Weather widget is on the home screen.
+    val showsWeather = widgets.any { it.type == "weather" }
+    LaunchedEffect(showsWeather) { c.weather.setWanted(showsWeather) }
+
     var picker by remember { mutableStateOf(false) }
     var optionsFor by remember { mutableStateOf<Int?>(null) }
     var addClimatePreset by remember { mutableStateOf(false) }
@@ -816,7 +824,7 @@ internal fun EditBanner(
     ) {
         Column(Modifier.weight(1f)) {
             T(title, 22, FontWeight.Medium)
-            T("Drag to move, drag edge handles to resize, tap ⚙ for options.", 15, color = C.InkMuted, maxLines = 1)
+            T("Drag to move. Pull an edge to resize.", 15, color = C.InkMuted, maxLines = 1)
         }
         if (gridLabel != null && onNextGridSize != null) {
             DButton("Grid: $gridLabel", onNextGridSize, minWidth = 148.dp, textSize = 15)
@@ -863,7 +871,8 @@ internal fun WidgetFrame(
             if (small) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     T(title, 20, FontWeight.Medium, Color.White)
-                    DButton("⚙ Options", onOptions, height = 48.dp, textSize = 16)
+                    if (t?.data != null) DataTag(Color.White, Color.White.copy(alpha = 0.16f))
+                    DButton("Options", onOptions, height = 48.dp, textSize = 16)
                 }
             } else {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -881,7 +890,8 @@ internal fun WidgetFrame(
                         Color.White,
                     )
                     T("${spec.w} × ${spec.h}", 16, color = Color.White.copy(alpha = 0.7f))
-                    DButton("⚙ Options", onOptions, height = 52.dp, textSize = 17)
+                    if (t?.data != null) DataTag(Color.White, Color.White.copy(alpha = 0.16f))
+                    DButton("Options", onOptions, height = 60.dp, textSize = 17)
                 }
             }
         }
@@ -978,12 +988,18 @@ internal fun WidgetPicker(
     present: Set<String>,
     onPick: (WidgetType) -> Unit,
     onClose: () -> Unit,
-    types: List<WidgetType> = WIDGET_TYPES,
+    allTypes: List<WidgetType> = WIDGET_TYPES,
     title: String = "Add a widget",
     addedText: String = "Already on this screen",
     previewContent: (@Composable (WidgetSpec, Modifier) -> Unit)? = null,
 ) {
+    val haOn = LocalContext.current.container.prefs.tabOn(com.sharkhome.launcher.settings.AppTab.HOME_ASSISTANT)
+    val types = if (haOn) allTypes else allTypes.filter { it.id != "home_assistant" && it.id != "ha_gauge" }
     Modal(title, onClose, width = 1280.dp) {
+        if (types.any { it.data != null }) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            DataTag()
+            T("needs the internet. Everything else works without it.", 16, color = C.InkSecondary)
+        }
         LazyVerticalGrid(
             GridCells.Fixed(3),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -1017,6 +1033,7 @@ internal fun WidgetPicker(
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             T(t.title, 20, FontWeight.Medium, if (added) C.InkMuted else C.Ink, modifier = Modifier.weight(1f), maxLines = 1)
+                            if (t.data != null) DataTag()
                             Box(Modifier.clip(Radius4).background(C.SurfaceCard).padding(horizontal = 8.dp, vertical = 3.dp)) {
                                 T(if (added) "Added" else "${t.w} × ${t.h}", 13, FontWeight.Medium, C.InkMuted)
                             }
@@ -1026,6 +1043,18 @@ internal fun WidgetPicker(
                 }
             }
         }
+    }
+}
+
+/** Marks a widget that uses the internet. */
+@Composable
+internal fun DataTag(color: Color = C.Ink, background: Color = C.SurfaceRaised) {
+    Row(
+        Modifier.clip(Radius4).background(background).border(1.dp, C.Line, Radius4).padding(horizontal = 8.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        DsIcon(Ic.Data, color, 14.dp)
+        T("Uses data", 13, FontWeight.Medium, color)
     }
 }
 
@@ -1207,6 +1236,12 @@ internal fun WidgetOptions(
     Modal("${t.title} · options", onClose) {
         prefsTick()
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            t.data?.let { d ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    DataTag()
+                    T(d, 16, color = C.InkSecondary, maxLines = 3)
+                }
+            }
             if (spec.type == "map") {
                 val sources = listOf("auto", "androidauto", "osm")
                 val sourceLabels = listOf("Auto (AA / CarPlay)", "Always AA / CarPlay", "Local map")
@@ -1345,8 +1380,12 @@ internal object EscConfirm {
         return false
     }
 
-    /** Writes ESC [on]/off, asking for the confirm tap when turning it off. */
+    /** Writes ESC [on]/off, asking for the confirm tap when turning it off. Does nothing while its state is unknown. */
     fun set(car: Car, ctx: android.content.Context, on: Boolean) {
+        if (car.label("chassis.stability") == null) {
+            android.widget.Toast.makeText(ctx, "The car isn't reporting ESC right now", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
         if (!on && !confirmOff(ctx)) return
         car.setLabel("chassis.stability", if (on) "on" else "off")
     }
@@ -1368,7 +1407,7 @@ private fun onOff(id: String, label: String, icon: Ic, key: String) =
 internal val QUICK_TILES = listOf(
     QuickTile(
         "esc", "ESC", Ic.Shield, "chassis.stability",
-        { it.label("chassis.stability") != "off" },
+        { it.label("chassis.stability") == "on" },
         { car -> car.setLabel("chassis.stability", if (car.label("chassis.stability") == "off") "on" else "off") },
     ),
     onOff("wheel", "Wheel Heat", Ic.SteeringHeat, "seat.steeringWheelHeat"),
@@ -1509,14 +1548,17 @@ private fun TyresWidget(car: Car, m: Modifier, hidden: Set<String> = emptySet())
 @Composable
 private fun TowWidget(car: Car, m: Modifier, onOpen: () -> Unit) {
     val trailerOn = car.on("trailer.mode")
-    val size = car.label("trailer.size") ?: "Small"
+    val size = car.label("trailer.size")
     val lightCheck = car.on("trailer.lightCheck")
+    val apps = LocalContext.current.container.apps
+    // BYD asks for a confirmation on its own page and ignores the size while trailer mode is off, so both are set there.
+    val openByd = { apps.launchPackage("com.byd.carsettings", "BYD settings"); Unit }
     DCard(m, spacing = 14.dp) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            T("Tow & Trailer", 24, FontWeight.SemiBold, modifier = Modifier.weight(1f).clickable(onClick = onOpen))
+            T("Towing", 24, FontWeight.SemiBold, modifier = Modifier.weight(1f).clickable(onClick = onOpen))
             DButton(
                 text = if (trailerOn) "Trailer ON" else "Trailer OFF",
-                onClick = { car.toggle("trailer.mode") },
+                onClick = openByd,
                 selected = trailerOn,
                 height = 44.dp,
             )
@@ -1525,15 +1567,12 @@ private fun TowWidget(car: Car, m: Modifier, onOpen: () -> Unit) {
         com.sharkhome.launcher.ui.components.LineSegmented(
             options = sizes,
             selected = sizes.indexOf(size).takeIf { it >= 0 },
-            onSelect = { idx ->
-                if (!trailerOn) car.setLabel("trailer.mode", "on")
-                car.setLabel("trailer.size", sizes[idx])
-            },
+            onSelect = { openByd() },
             height = 48.dp,
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             DButton(
-                text = if (lightCheck) "Stop Light Check" else "Light Check",
+                text = if (lightCheck) "Stop light check" else "Light check",
                 onClick = { car.toggle("trailer.lightCheck") },
                 selected = lightCheck,
                 modifier = Modifier.weight(1f),
@@ -1542,7 +1581,7 @@ private fun TowWidget(car: Car, m: Modifier, onOpen: () -> Unit) {
             )
             val sport = car.label("chassis.brakeFeel") == "Sport"
             DButton(
-                text = if (sport) "Sport Tow · ON" else "Sport Handling",
+                text = if (sport) "Sport feel on" else "Sport feel",
                 onClick = {
                     val target = if (sport) "Comfort" else "Sport"
                     car.setLabel("chassis.brakeFeel", target)
@@ -1611,7 +1650,8 @@ private fun ChassisWidget(car: Car, m: Modifier, onOpen: () -> Unit) {
     DCard(m, onClick = onOpen, spacing = 12.dp) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             T("Steering & Pedals", 24, FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            T("Stability ${if (car.label("chassis.stability") == "off") "OFF" else "ON"}", 15, color = C.Ok)
+            val esc = car.label("chassis.stability")
+            T("Stability ${esc ?: "—"}", 15, color = when (esc) { "on" -> C.Ok; "off" -> C.Alert; else -> C.InkMuted })
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
             BigStat("Steering", car.n("chassis.steeringAngle").fmt(1), "°", Modifier.width(160.dp))
@@ -1641,7 +1681,7 @@ private fun MotorsWidget(car: Car, m: Modifier, onOpen: () -> Unit) {
     DCard(m, onClick = onOpen, spacing = 12.dp) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             T("Motors & Engine", 24, FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            T(car.n("engine.rpm").fmt(0, " rpm"), 16, FontWeight.Medium, color = C.InkSecondary)
+            T(car.engineRpm()?.fmt(0, " rpm") ?: "Engine off", 16, FontWeight.Medium, color = C.InkSecondary)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             BigStat("Front Motor", car.n("motor.frontTorque").fmt(0), "Nm", Modifier.weight(1f))
@@ -1650,7 +1690,7 @@ private fun MotorsWidget(car: Car, m: Modifier, onOpen: () -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             LabelValue("Front Bus", car.n("motor.frontVolt").fmt(0, " V"), Modifier.weight(1f), valueSize = 18, labelSize = 14)
             LabelValue("Rear Bus", car.n("motor.rearVolt").fmt(0, " V"), Modifier.weight(1f), valueSize = 18, labelSize = 14)
-            LabelValue("1.5T Engine", car.n("engine.rpm").fmt(0, " rpm"), Modifier.weight(1f), valueSize = 18, labelSize = 14)
+            LabelValue("Engine", car.engineRpm()?.fmt(0, " rpm") ?: "Off", Modifier.weight(1f), valueSize = 18, labelSize = 14)
         }
     }
 }

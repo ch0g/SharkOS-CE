@@ -66,7 +66,8 @@ class Car(
                 repo.setClimateSync(p.sync)
                 repo.writeLabel("climate.dualSync", if (p.sync) "on" else "off")
                 repo.write("climate.tempDriver", p.tempDriver)
-                repo.write("climate.tempPassenger", if (p.sync) p.tempDriver else p.tempPassenger)
+                // Writing the passenger side makes the car leave Sync; in Sync it copies the driver's itself.
+                if (!p.sync) repo.write("climate.tempPassenger", p.tempPassenger)
                 repo.writeLabel("climate.ac", if (p.ac || p.maxCool) "on" else "off")
                 repo.writeLabel("climate.maxCool", if (p.maxCool) "on" else "off")
                 if (p.auto) {
@@ -92,7 +93,7 @@ class Car(
     fun capture(name: String): ClimatePreset {
         val powerOn = label("climate.power") != "off"
         val tDriver = n("climate.tempDriver") ?: 21.0
-        val syncOn = label("climate.dualSync")?.let { it == "on" } ?: repo.isClimateSynced()
+        val syncOn = repo.isClimateSynced()
         val tPassenger = if (syncOn) tDriver else (n("climate.tempPassenger") ?: tDriver)
         val autoOn = powerOn && on("climate.auto")
         return ClimatePreset(
