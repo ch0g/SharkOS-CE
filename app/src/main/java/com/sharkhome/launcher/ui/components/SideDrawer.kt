@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.sharkhome.launcher.Screen
 import com.sharkhome.launcher.container
+import com.sharkhome.launcher.settings.AppTab
 import com.sharkhome.launcher.ui.C
 import com.sharkhome.launcher.ui.LocalAccent
 
@@ -157,24 +158,25 @@ fun NavRail(
     val isHome = current == Screen.DASHBOARD
     val isQuick = current == Screen.QUICK_SETTINGS || current == Screen.ADVANCED_SETTINGS
     val isDrive = current == Screen.OFFROAD || current == Screen.GAUGES
-    val isSettings = current == Screen.SETTINGS || current == Screen.UTILITIES || current == Screen.INSTALL || current == Screen.EXPLORER
+    val isSettings = current == Screen.SETTINGS || current == Screen.UTILITIES || current == Screen.EXPLORER
     val activeEditing = if (isQuick) quickEditing else editing
     fun go(target: Screen) {
         com.sharkhome.launcher.ui.screens.HomeEdit.editing.value = false
         com.sharkhome.launcher.ui.screens.QuickEdit.editing.value = false
         onGo(target)
     }
+    val off = c.prefs.disabledTabs
     val main = listOfNotNull(
         NavEntry(Ic.Home, "Home", isHome && !editing) { go(Screen.DASHBOARD) },
-        NavEntry(Ic.Fan, "Climate", current == Screen.CLIMATE) { go(Screen.CLIMATE) },
-        NavEntry(Ic.Sliders, "Controls", isQuick && !quickEditing) { go(Screen.QUICK_SETTINGS) },
-        NavEntry(Ic.OffRoad, "Drive", isDrive) { go(Screen.OFFROAD) },
-        NavEntry(Ic.Gauges, "Cluster", current == Screen.CLUSTER) { go(Screen.CLUSTER) },
-        NavEntry(Ic.Tent, "Camp", current == Screen.CAMP) { go(Screen.CAMP) },
-        NavEntry(Ic.Apps, "Apps", current == Screen.APPS) { go(Screen.APPS) },
-        NavEntry(Ic.Vehicle, "Car", current == Screen.VEHICLE) { go(Screen.VEHICLE) },
-        NavEntry(Ic.DashCam, "DashCam", current == Screen.DASHCAM) { go(Screen.DASHCAM) },
-        if (c.prefs.haTabVisible) NavEntry(Ic.HomeAssistant, "HA", current == Screen.HA_TAB) { go(Screen.HA_TAB) } else null,
+        if (AppTab.CLIMATE in off) null else NavEntry(Ic.Fan, "Climate", current == Screen.CLIMATE) { go(Screen.CLIMATE) },
+        if (AppTab.CONTROLS in off) null else NavEntry(Ic.Sliders, "Controls", isQuick && !quickEditing) { go(Screen.QUICK_SETTINGS) },
+        if (AppTab.DRIVE in off) null else NavEntry(Ic.OffRoad, "Drive", isDrive) { go(Screen.OFFROAD) },
+        if (AppTab.CLUSTER in off) null else NavEntry(Ic.Gauges, "Cluster", current == Screen.CLUSTER) { go(Screen.CLUSTER) },
+        if (AppTab.CAMP in off) null else NavEntry(Ic.Tent, "Camp", current == Screen.CAMP) { go(Screen.CAMP) },
+        if (AppTab.APPS in off) null else NavEntry(Ic.Apps, "Apps", current == Screen.APPS) { go(Screen.APPS) },
+        if (AppTab.CAR in off) null else NavEntry(Ic.Vehicle, "Car", current == Screen.VEHICLE) { go(Screen.VEHICLE) },
+        if (AppTab.DASHCAM in off) null else NavEntry(Ic.DashCam, "DashCam", current == Screen.DASHCAM) { go(Screen.DASHCAM) },
+        if (AppTab.HOME_ASSISTANT !in off && c.prefs.haTabVisible) NavEntry(Ic.HomeAssistant, "HA", current == Screen.HA_TAB) { go(Screen.HA_TAB) } else null,
     )
     // Full screen hides BYD's dock, so its Back and Home buttons live here instead.
     val system = if (c.prefs.fullScreenMode) listOf(
@@ -361,6 +363,7 @@ private fun DrawerPanel(
     val car = rememberCar()
     val c = LocalContext.current.container
     prefsTick()
+    val off = c.prefs.disabledTabs
     val hasUpdate by c.updater.hasUpdate.collectAsState()
     val accent = LocalAccent.current
     Column(
@@ -404,66 +407,67 @@ private fun DrawerPanel(
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Item(
-                icon = Ic.Home, label = "Home", subtitle = "Widget dashboard with climate, media and navigation",
+                icon = Ic.Home, label = "Home", subtitle = "Your widgets",
                 selected = current == Screen.DASHBOARD, accent = accent,
             ) { onGo(Screen.DASHBOARD) }
 
-            Item(
-                icon = Ic.Fan, label = "Climate", subtitle = "Dual-zone A/C, seat heat and vent, wheel heat",
+            if (AppTab.CLIMATE !in off) Item(
+                icon = Ic.Fan, label = "Climate", subtitle = "Temperature, fan and seats",
                 selected = current == Screen.CLIMATE, accent = accent,
             ) { onGo(Screen.CLIMATE) }
 
-            Item(
-                icon = Ic.Sliders, label = "Controls", subtitle = "Quick toggles, driving feel, startup and BYD settings",
+            if (AppTab.CONTROLS !in off) Item(
+                icon = Ic.Sliders, label = "Controls", subtitle = "Toggles, driving feel and car settings",
                 selected = current == Screen.QUICK_SETTINGS || current == Screen.ADVANCED_SETTINGS, accent = accent,
                 chips = listOf("Quick controls" to { onControlsTab(0) }, "Startup controls" to { onControlsTab(1) }, "BYD settings" to { onControlsTab(2) }),
             ) { onControlsTab(0) }
 
-            Item(
-                icon = Ic.OffRoad, label = "Drive", subtitle = "Trail mode, towing and live gauges",
+            if (AppTab.DRIVE !in off) Item(
+                icon = Ic.OffRoad, label = "Drive", subtitle = "Trail cameras, towing and gauges",
                 selected = current == Screen.OFFROAD || current == Screen.GAUGES, accent = accent,
                 chips = listOf("Trail mode" to { onDriveTab(0) }, "Towing" to { onDriveTab(1) }, "Gauges" to { onDriveTab(2) }),
             ) { onDriveTab(0) }
 
-            Item(
-                icon = Ic.Gauges, label = "Cluster", subtitle = "Up to three widgets on the instrument cluster",
+            if (AppTab.CLUSTER !in off) Item(
+                icon = Ic.Gauges, label = "Cluster", subtitle = "Widgets and side cameras behind the wheel",
                 selected = current == Screen.CLUSTER, accent = accent,
             ) { onGo(Screen.CLUSTER) }
 
-            Item(
-                icon = Ic.Tent, label = "Camp", subtitle = "Keep the ute on overnight with the screens dark",
+            if (AppTab.CAMP !in off) Item(
+                icon = Ic.Tent, label = "Camp", subtitle = "Dark, quiet ute overnight",
                 selected = current == Screen.CAMP, accent = accent,
             ) { onGo(Screen.CAMP) }
 
-            Item(
-                icon = Ic.Apps, label = "Apps", subtitle = "Your apps and the pinned dock",
+            if (AppTab.APPS !in off) Item(
+                icon = Ic.Apps, label = "Apps", subtitle = "Your apps, and new ones",
                 selected = current == Screen.APPS, accent = accent,
+                chips = listOf("Install" to { onGo(Screen.INSTALL) }),
             ) { onGo(Screen.APPS) }
 
-            Item(
+            if (AppTab.CAR !in off) Item(
                 icon = Ic.Vehicle, label = "Car", subtitle = "Battery, fuel, range and tyre pressures",
                 selected = current == Screen.VEHICLE, accent = accent,
             ) { onGo(Screen.VEHICLE) }
 
-            Item(
-                icon = Ic.DashCam, label = "DashCam", subtitle = "Trip loop recording, 4-camera viewer and saved clips",
+            if (AppTab.DASHCAM !in off) Item(
+                icon = Ic.DashCam, label = "DashCam", subtitle = "Recordings and live cameras",
                 selected = current == Screen.DASHCAM, accent = accent,
             ) { onGo(Screen.DASHCAM) }
 
-            if (c.prefs.haTabVisible) {
+            if (AppTab.HOME_ASSISTANT !in off && c.prefs.haTabVisible) {
                 Item(
-                    icon = Ic.HomeAssistant, label = "Home Assistant", subtitle = "Custom smart home cards, controls and sensors",
+                    icon = Ic.HomeAssistant, label = "Home Assistant", subtitle = "Your smart home",
                     selected = current == Screen.HA_TAB, accent = accent,
                 ) { onGo(Screen.HA_TAB) }
             }
 
             Item(
-                icon = Ic.Gear, label = "Settings", subtitle = "Set once: display, permissions, installs, startup, diagnostics",
-                selected = current == Screen.SETTINGS || current == Screen.UTILITIES || current == Screen.INSTALL || current == Screen.EXPLORER,
+                icon = Ic.Gear, label = "Settings", subtitle = "Display, tabs, start-up and updates",
+                selected = current == Screen.SETTINGS || current == Screen.UTILITIES || current == Screen.EXPLORER,
                 accent = accent,
                 chips = listOf(
                     "Display" to { onSettingsTab(0) },
-                    "Install" to { onSettingsTab(2) },
+                    "Tabs" to { onSettingsTab(2) },
                     "Startup" to { onSettingsTab(3) },
                     (if (hasUpdate) "Updates •" else "Updates") to { onSettingsTab(6) },
                 ),
@@ -474,7 +478,7 @@ private fun DrawerPanel(
         Box(Modifier.height(4.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             DButton(
-                text = if (c.prefs.sidebarHidden) "Sidebar · Hidden" else "Hide Sidebar",
+                text = if (c.prefs.sidebarHidden) "Show sidebar" else "Hide sidebar",
                 onClick = {
                     c.prefs.sidebarHidden = !c.prefs.sidebarHidden
                     if (c.prefs.sidebarHidden) onClose()
@@ -485,7 +489,7 @@ private fun DrawerPanel(
                 textSize = 14,
             )
             DButton(
-                text = if (c.prefs.fullScreenMode) "Full Screen · ON" else "Full Screen · OFF",
+                text = if (c.prefs.fullScreenMode) "Exit full screen" else "Full screen",
                 onClick = { c.prefs.fullScreenMode = !c.prefs.fullScreenMode },
                 modifier = Modifier.weight(1f),
                 selected = c.prefs.fullScreenMode,
@@ -495,7 +499,7 @@ private fun DrawerPanel(
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             DButton(
-                text = "Edit Home Layout",
+                text = "Edit home screen",
                 onClick = {
                     com.sharkhome.launcher.ui.screens.HomeEdit.editing.value = true
                     onGo(Screen.DASHBOARD)
@@ -506,7 +510,7 @@ private fun DrawerPanel(
                 textSize = 14,
             )
             DButton(
-                text = "BYD App List ↗",
+                text = "BYD apps",
                 onClick = { c.apps.openBydApps() },
                 modifier = Modifier.weight(1f),
                 style = BtnStyle.Lightest,

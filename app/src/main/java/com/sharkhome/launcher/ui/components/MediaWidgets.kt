@@ -106,8 +106,8 @@ fun MediaAccessPrompt(modifier: Modifier = Modifier) {
     var busyAll by remember { mutableStateOf(false) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Txt("Allow media access to show what's playing", 17, FontWeight.Medium, maxLines = 2)
-        Txt("SharkOS-CE only uses it for track info and controls — it never reads notifications.", 14, color = C.Text2, maxLines = 2)
-        Txt("With USB Debugging enabled, SharkOS-CE grants access directly inside the app via Local ADB.", 14, color = C.Text2, maxLines = 2)
+        Txt("Used for track info and controls. Your notifications aren't read.", 14, color = C.Text2, maxLines = 2)
+        Txt("With USB debugging on, one tap sets it up.", 14, color = C.Text2, maxLines = 2)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             SmallButton(
                 if (busyMedia) "Enabling…" else "Allow media access",

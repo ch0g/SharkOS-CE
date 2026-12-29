@@ -88,7 +88,7 @@ private fun DebuggingRow() {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Box(Modifier.size(12.dp).clip(CircleShape).background(if (on) C.Ok else C.Warn))
             T(
-                note ?: if (on) "USB debugging is on" else "USB debugging is off — tap once to turn it on",
+                note ?: if (on) "USB debugging is on" else "USB debugging is off",
                 16,
                 color = C.InkSecondary,
                 maxLines = 2,
@@ -97,8 +97,8 @@ private fun DebuggingRow() {
             DButton(
                 text = when {
                     busy -> "Enabling…"
-                    on -> "USB Debugging · ON"
-                    else -> "Turn on USB Debugging"
+                    on -> "USB debugging on"
+                    else -> "Turn on USB debugging"
                 },
                 onClick = {
                     if (busy) return@DButton
@@ -115,7 +115,7 @@ private fun DebuggingRow() {
                 selected = on,
             )
             DButton(
-                text = "BYD ADB Screen",
+                text = "BYD's own switch",
                 onClick = {
                     if (!UsbDebugging.openBydAdbScreen(ctx)) {
                         Toast.makeText(ctx, "BYD ADB screen unavailable", Toast.LENGTH_SHORT).show()
@@ -130,7 +130,7 @@ private fun DebuggingRow() {
             var keep by remember { mutableStateOf(prefs.keepAdbOn) }
             Column(Modifier.weight(1f)) {
                 T("Keep USB debugging on", 16)
-                T("Switches it straight back on when BYD turns it off (its update app does this whenever it restarts, which drops scrcpy and PC adb)", 13, color = C.InkMuted, maxLines = 2)
+                T("Turns it back on whenever BYD switches it off", 14, color = C.InkMuted, maxLines = 2)
             }
             PillSwitch(keep, { keep = it; prefs.keepAdbOn = it; if (it && !on) scope.launch { on = UsbDebugging.enable(ctx, adb).enabled } })
         }
@@ -225,7 +225,7 @@ fun UtilitiesScreen() {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 T("Permissions & ADB", 32, FontWeight.Medium)
-                T("Give SharkOS-CE and other apps the permissions BYD's settings hide using Local ADB.", 16, color = C.InkMuted)
+                T("Permissions BYD's settings don't show. Needs USB debugging.", 16, color = C.InkMuted)
             }
             DButton(
                 text = if (grantSelfBusy) "Granting…" else "Grant SharkOS-CE permissions",
@@ -233,7 +233,7 @@ fun UtilitiesScreen() {
                     if (grantSelfBusy) return@DButton
                     scope.launch {
                         grantSelfBusy = true
-                        status = "Granting SharkOS-CE permissions via Local ADB…"
+                        status = "Granting permissions…"
                         val res = perms.grantSelfAllPermissions()
                         c.media.start()
                         c.motion.start()

@@ -35,7 +35,7 @@ data class RealRange(
     val totalKm: Double? get() = if (evKm == null && fuelKm == null) null else (evKm ?: 0.0) + (fuelKm ?: 0.0)
 }
 
-class RangeEstimator(ctx: Context) {
+class RangeEstimator(ctx: Context, private val tankL: () -> Double) {
 
     private data class Snap(val evKm: Double, val hevKm: Double, val kwh: Double, val fuelL: Double)
 
@@ -102,7 +102,7 @@ class RangeEstimator(ctx: Context) {
         val fuelPct = r["vehicle.fuelPct"]?.value
         return RealRange(
             evKm = soc?.let { ((it - floor).coerceAtLeast(0.0) / 100.0) * BATTERY_KWH / elecRate * 100.0 },
-            fuelKm = fuelPct?.let { (it.coerceIn(0.0, 100.0) / 100.0) * TANK_L / fuelRate * 100.0 },
+            fuelKm = fuelPct?.let { (it.coerceIn(0.0, 100.0) / 100.0) * tankL() / fuelRate * 100.0 },
             elecRate = elecRate,
             fuelRate = fuelRate,
             elecBasis = elecBasis,
@@ -137,8 +137,6 @@ class RangeEstimator(ctx: Context) {
     companion object {
         /** Shark 6 Blade battery, kWh. */
         const val BATTERY_KWH = 29.58
-        /** Shark 6 fuel tank, litres. */
-        const val TANK_L = 60.0
         /** Battery % where the engine takes over in EV mode (car reports 25 from getSocTargetLowLimit). */
         const val SOC_FLOOR = 25.0
         /**

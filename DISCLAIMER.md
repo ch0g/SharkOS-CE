@@ -6,6 +6,7 @@ SharkOS CE is an unofficial, community-built project. It is not affiliated with,
 - **Driver-assist settings are your responsibility.** Advanced Settings can switch off Lane Assist, the speed limit warning chime, Driver Monitoring and Child Presence Detection, and can do so automatically at every start. Check that this is legal where you drive and that it doesn't affect your insurance. Leave Child Presence Detection on if children ever travel in the car.
 - **Nothing changes unless you set it.** SharkOS CE never changes a car setting by itself: only the controls you press and the settings you tick Remember on. It has no built-in limits, so it can also switch off safety systems such as stability control (ESC) if you choose to. You are responsible for that; check that it is legal where you drive and doesn't affect your insurance.
 - **Don't operate it while driving.** Set things up while parked.
+- **ADB gives control of the head unit.** Only tap Allow on the car screen for a PC you trust. Turn ADB off if you stop using it.
 - **The wake helper reuses a package name.** It installs under the application ID `tunein.player` so the head unit doesn't stop it at standby. It is not the TuneIn app, has no connection to TuneIn, and can't be installed alongside it.
 - **The installer and permission manager use the head unit's own ADB.** Only install APKs you trust. Installing through the app grants every permission the APK asks for.
 - **Firmware tested:** `SOC_260811_S`. Other versions are untested.

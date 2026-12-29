@@ -184,31 +184,7 @@ class HaSetupServer(
                     writeResponse(s, 200, "text/html; charset=utf-8", SETUP_HTML)
                 }
                 method == "GET" && path == "/api/config" -> {
-                    val st = repo.status.value
-                    val entities = JSONArray()
-                    repo.entities.value.values
-                        .sortedWith(compareBy<HaEntity> { !it.isControl }.thenBy { it.name.lowercase() })
-                        .forEach { e ->
-                            entities.put(
-                                JSONObject()
-                                    .put("id", e.entityId)
-                                    .put("domain", e.domain)
-                                    .put("name", e.name)
-                                    .put("value", e.displayValue())
-                                    .put("control", e.isControl),
-                            )
-                        }
-                    val resp = JSONObject()
-                        .put("localUrl", prefs.haLocalUrl)
-                        .put("remoteUrl", prefs.haRemoteUrl)
-                        .put("hasToken", prefs.haToken.isNotBlank())
-                        .put("pollSeconds", prefs.haPollSeconds)
-                        .put("selected", JSONArray(prefs.haDefaultEntities))
-                        .put("connected", st.connected)
-                        .put("endpoint", st.endpointLabel)
-                        .put("error", st.error ?: JSONObject.NULL)
-                        .put("entities", entities)
-                    writeResponse(s, 200, "application/json; charset=utf-8", resp.toString())
+                    writeResponse(s, 200, "application/json; charset=utf-8", config().toString())
                 }
                 method == "POST" && path == "/api/save" -> {
                     val req = runCatching { JSONObject(body) }.getOrNull()
@@ -216,26 +192,7 @@ class HaSetupServer(
                         writeResponse(s, 400, "application/json", """{"ok":false,"error":"Invalid JSON"}""")
                         return
                     }
-                    val localUrl = req.optString("localUrl", "").trim()
-                    val remoteUrl = req.optString("remoteUrl", "").trim()
-                    val tokenInput = req.optString("token", "").trim()
-                    val token = tokenInput.ifBlank { prefs.haToken }
-                    val poll = req.optInt("pollSeconds", prefs.haPollSeconds).coerceIn(5, 300)
-                    prefs.haLocalUrl = localUrl
-                    prefs.haRemoteUrl = remoteUrl
-                    if (tokenInput.isNotBlank()) prefs.haToken = tokenInput
-                    prefs.haPollSeconds = poll
-
-                    val test = repo.testConnection(localUrl, remoteUrl, token)
-                    _state.value = _state.value.copy(
-                        lastEvent = if (test.ok) "Connected via ${test.endpointLabel} (${test.entityCount} entities)" else "Saved (check connection: ${test.error})",
-                    )
-                    val resp = JSONObject()
-                        .put("ok", test.ok)
-                        .put("endpoint", test.endpointLabel)
-                        .put("entityCount", test.entityCount)
-                        .put("error", test.error ?: JSONObject.NULL)
-                    writeResponse(s, 200, "application/json; charset=utf-8", resp.toString())
+                    writeResponse(s, 200, "application/json; charset=utf-8", save(req).toString())
                 }
                 method == "POST" && path == "/api/entities" -> {
                     val req = runCatching { JSONObject(body) }.getOrNull()
@@ -244,16 +201,66 @@ class HaSetupServer(
                         writeResponse(s, 400, "application/json", """{"ok":false,"error":"Missing selected array"}""")
                         return
                     }
-                    val picked = (0 until arr.length()).mapNotNull { arr.optString(it).trim().takeIf { id -> id.isNotBlank() } }
-                    prefs.haDefaultEntities = picked
-                    _state.value = _state.value.copy(lastEvent = "Saved ${picked.size} widget entities from phone")
-                    writeResponse(s, 200, "application/json; charset=utf-8", JSONObject().put("ok", true).put("count", picked.size).toString())
+                    writeResponse(s, 200, "application/json; charset=utf-8", JSONObject().put("ok", true).put("count", pick(arr)).toString())
                 }
                 else -> {
                     writeResponse(s, 404, "text/plain", "Not found")
                 }
             }
         }
+    }
+
+    /** Where Home Assistant is and what it offers. Never includes the token, only whether there is one. */
+    fun config(): JSONObject {
+        val st = repo.status.value
+        val entities = JSONArray()
+        repo.entities.value.values
+            .sortedWith(compareBy<HaEntity> { !it.isControl }.thenBy { it.name.lowercase() })
+            .forEach { e -> entities.put(JSONObject().put("id", e.entityId).put("domain", e.domain).put("name", e.name).put("value", e.displayValue()).put("control", e.isControl)) }
+        return JSONObject()
+            .put("localUrl", prefs.haLocalUrl)
+            .put("remoteUrl", prefs.haRemoteUrl)
+            .put("hasToken", prefs.haToken.isNotBlank())
+            .put("pollSeconds", prefs.haPollSeconds)
+            .put("selected", JSONArray(prefs.haDefaultEntities))
+            .put("connected", st.connected)
+            .put("endpoint", st.endpointLabel)
+            .put("error", st.error ?: JSONObject.NULL)
+            .put("entities", entities)
+    }
+
+    /** Saves the addresses and, when one is given, the token, then tries them. */
+    suspend fun save(req: JSONObject): JSONObject {
+        val localUrl = req.optString("localUrl", "").trim()
+        val remoteUrl = req.optString("remoteUrl", "").trim()
+        val token = req.optString("token", "").trim()
+        prefs.haLocalUrl = localUrl
+        prefs.haRemoteUrl = remoteUrl
+        if (token.isNotBlank()) prefs.haToken = token
+        prefs.haPollSeconds = req.optInt("pollSeconds", prefs.haPollSeconds).coerceIn(5, 300)
+        val test = test()
+        return JSONObject()
+            .put("ok", test.ok)
+            .put("endpoint", test.endpointLabel)
+            .put("entityCount", test.entityCount)
+            .put("error", test.error ?: JSONObject.NULL)
+    }
+
+    /** Asks Home Assistant for everything it has, with the saved details. */
+    suspend fun test(): HaTestResult {
+        val test = repo.testConnection(prefs.haLocalUrl, prefs.haRemoteUrl, prefs.haToken)
+        _state.value = _state.value.copy(
+            lastEvent = if (test.ok) "Connected via ${test.endpointLabel} (${test.entityCount} entities)" else "Saved (check connection: ${test.error})",
+        )
+        return test
+    }
+
+    /** Sets what the Home Assistant widget shows. Returns how many. */
+    fun pick(ids: JSONArray): Int {
+        val picked = (0 until ids.length()).mapNotNull { ids.optString(it).trim().takeIf { id -> id.isNotBlank() } }
+        prefs.haDefaultEntities = picked
+        _state.value = _state.value.copy(lastEvent = "Saved ${picked.size} widget entities from phone")
+        return picked.size
     }
 
     private fun readUntilHeaderEnd(input: BufferedInputStream): ByteArray? {

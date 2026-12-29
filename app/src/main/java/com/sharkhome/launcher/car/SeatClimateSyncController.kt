@@ -59,7 +59,7 @@ class SeatClimateSyncController(
         return Trigger(
             enabled = prefs.seatClimateSync,
             climateOn = vehicle.labelFor("climate.power", readings["climate.power"]?.raw) == "on",
-            dualSync = prefs.climateSync,
+            dualSync = vehicle.isClimateSynced(),
             driverTemp = readings["climate.tempDriver"]?.value,
             passengerTemp = readings["climate.tempPassenger"]?.value,
             driverPresent = present(driver),
@@ -86,7 +86,7 @@ class SeatClimateSyncController(
         return SeatClimateSync.Snapshot(
             enabled = prefs.seatClimateSync,
             climateOn = label("climate.power") == "on",
-            dualSync = prefs.climateSync,
+            dualSync = vehicle.isClimateSynced(),
             driverTemp = readings["climate.tempDriver"]?.value,
             passengerTemp = readings["climate.tempPassenger"]?.value,
             driverPresent = present(driver),

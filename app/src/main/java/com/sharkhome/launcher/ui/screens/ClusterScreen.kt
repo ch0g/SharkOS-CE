@@ -63,7 +63,7 @@ private fun ClusterWidget.blurb(): String = when (this) {
     ClusterWidget.HEALTH -> "12 V battery voltage and engine oil life"
     ClusterWidget.CLOCK -> "Time and date"
     ClusterWidget.MEDIA -> "Song, artist and progress"
-    ClusterWidget.CAMERA -> "Live front or rear camera (follows the gear by default)"
+    ClusterWidget.CAMERA -> "Live front or rear camera, by gear"
     ClusterWidget.HOME_ASSISTANT -> "Up to 4 Home Assistant entities, read only"
     ClusterWidget.SPACE -> "Leaves this part of the cluster empty"
 }
@@ -71,7 +71,7 @@ private fun ClusterWidget.blurb(): String = when (this) {
 private val SIZES = listOf("Small", "Medium", "Large", "Extra large")
 private val STYLES = listOf("Clear", "Glass", "Cards")
 private val STYLE_NOTES = listOf(
-    "No cards: values float on the background, like BYD's own widgets.",
+    "No card, like BYD's own widgets.",
     "A faint see-through card behind each widget.",
     "Solid cards on the app's dark background.",
 )
@@ -161,8 +161,8 @@ private fun ClusterWidgets(modifier: Modifier) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Column(Modifier.weight(1f)) {
                     T("Preview", 22, FontWeight.SemiBold)
-                    T(if (enabled) "Live: exactly what the cluster shows. Tap a widget to change it."
-                      else "The cluster is off (showing BYD's screen); this is what it will show. Tap a widget to change it.", 14, color = C.InkMuted)
+                    T(if (enabled) "What the cluster shows now. Tap a widget to change it."
+                      else "Off, so the cluster shows BYD's screen. Tap a widget to change it.", 14, color = C.InkMuted)
                 }
                 if (undo != null) DButton("Undo", { undo?.let { save(it); sel = 0 }; undo = null }, height = 48.dp, textSize = 15)
                 // Columns used, as a fill bar.
@@ -202,20 +202,18 @@ private fun ClusterWidgets(modifier: Modifier) {
                                     .clickable { if (!on && saveUndoable(l)) sel = 0 }.padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalArrangement = Arrangement.Center,
                             ) {
-                                T(name, 15, FontWeight.Medium, if (on) C.OnAccent else C.P.btnInk)
-                                T(l.filter { it.widget != ClusterWidget.SPACE }.joinToString(" · ") { it.widget.label }, 11,
-                                    color = if (on) C.OnAccent else C.InkMuted)
+                                T(name, 17, FontWeight.Medium, if (on) C.OnAccent else C.P.btnInk)
                             }
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Eyebrow("Look")
-                            LineSegmented(STYLES, style, { TestLabBridge.setStyle(ctx, it) }, Modifier.fillMaxWidth(), height = 48.dp, textSize = 15)
+                            LineSegmented(STYLES, style, { TestLabBridge.setStyle(ctx, it) }, Modifier.fillMaxWidth(), height = 56.dp, textSize = 15)
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Eyebrow("Position")
-                            LineSegmented(listOf("Fill", "Top", "Middle", "Bottom"), band, { TestLabBridge.setBand(ctx, it) }, Modifier.fillMaxWidth(), height = 48.dp, textSize = 14)
+                            LineSegmented(listOf("Fill", "Top", "Middle", "Bottom"), band, { TestLabBridge.setBand(ctx, it) }, Modifier.fillMaxWidth(), height = 56.dp, textSize = 14)
                         }
                     }
                     val keepFull by TestLabBridge.keepFullMap.collectAsState()
@@ -246,6 +244,20 @@ private fun ClusterWidgets(modifier: Modifier) {
                         Eyebrow("Camera widget", Modifier.padding(top = 2.dp))
                         LineSegmented(listOf("Follow gear", "Front", "Rear"), camSource, { TestLabBridge.setCameraSource(ctx, it) }, Modifier.fillMaxWidth(), height = 48.dp, textSize = 15)
                     }
+                    val blindOn by com.sharkhome.launcher.car.BlindSpot.enabled.collectAsState()
+                    val blindLarge by com.sharkhome.launcher.car.BlindSpot.large.collectAsState()
+                    Row(Modifier.fillMaxWidth().clip(Radius4).background(C.P.btnLightest).clickable { com.sharkhome.launcher.car.BlindSpot.setEnabled(ctx, !blindOn) }
+                        .padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            T("Side camera with the indicator", 15, FontWeight.SemiBold)
+                            T("Shows the left or right camera in that corner of the cluster while the indicator is on. Not in reverse or with the hazards.",
+                                13, color = C.InkMuted, maxLines = 2)
+                        }
+                        if (blindOn) LineSegmented(listOf("Standard", "Large"), if (blindLarge) 1 else 0,
+                            { com.sharkhome.launcher.car.BlindSpot.setLarge(ctx, it == 1) }, Modifier.width(220.dp), height = 40.dp, textSize = 14)
+                        PillSwitch(blindOn, { com.sharkhome.launcher.car.BlindSpot.setEnabled(ctx, it) })
+                    }
+                    HomeCameraRow()
                 }
             }
         }
@@ -460,6 +472,43 @@ private fun ColumnScope.HaClusterPicker() {
                     else android.widget.Toast.makeText(ctx, "Up to ${TestLabBridge.MAX_HA} entities fit on the cluster", android.widget.Toast.LENGTH_SHORT).show()
                 })
             }
+        }
+    }
+}
+
+/** Cluster › Camera near home: switch, camera choice, distance, and "Set home here". */
+@Composable
+private fun HomeCameraRow() {
+    val ctx = LocalContext.current
+    val hc = com.sharkhome.launcher.car.HomeCamera
+    val on by hc.enabled.collectAsState()
+    val source by hc.source.collectAsState()
+    val radius by hc.radiusM.collectAsState()
+    val home by hc.home.collectAsState()
+    val dist by hc.distanceM.collectAsState()
+    Column(Modifier.fillMaxWidth().clip(Radius4).background(C.P.btnLightest).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth().clickable { hc.setEnabled(ctx, !on) }, verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f)) {
+                T("Camera near home", 15, FontWeight.SemiBold)
+                T(when {
+                    home == null -> "Shows the front or rear camera in the middle of the cluster when you're near home, out of Park and slow. Set home first."
+                    dist != null -> "Home is ${if (dist!! >= 1000) "%.1f km".format(dist!! / 1000f) else "$dist m"} away. Shows within $radius m, out of Park, under 20 km/h."
+                    else -> "Home is set. Waiting for GPS. Shows within $radius m, out of Park, under 20 km/h."
+                }, 13, color = C.InkMuted, maxLines = 2)
+            }
+            DButton(if (home == null) "Set home here" else "Move home here", {
+                val ok = hc.setHomeHere(ctx)
+                android.widget.Toast.makeText(ctx, if (ok) "Home set to where the ute is now" else "No GPS fix yet. Try again in a moment.",
+                    android.widget.Toast.LENGTH_SHORT).show()
+            }, height = 40.dp, textSize = 14)
+            PillSwitch(on, { hc.setEnabled(ctx, it) })
+        }
+        if (on) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            LineSegmented(listOf("Follow gear", "Front", "Rear"), source, { hc.setSource(ctx, it) }, Modifier.weight(1f), height = 40.dp, textSize = 14)
+            LineSegmented(hc.RADII.map { "$it m" }, hc.RADII.indexOf(radius).coerceAtLeast(0), { hc.setRadius(ctx, hc.RADII[it]) },
+                Modifier.weight(1f), height = 40.dp, textSize = 14)
         }
     }
 }

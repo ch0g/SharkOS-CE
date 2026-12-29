@@ -3,6 +3,8 @@ package com.sharkhome.launcher.car
 import android.content.Context
 import android.util.Log
 import com.sharkhome.launcher.container
+import com.sharkhome.launcher.settings.AppTab
+import com.sharkhome.launcher.settings.whileOn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -65,8 +67,10 @@ object CampMode {
             Log.e(TAG, "the app started with Camp still on: ending it and putting things back")
             stop(ctx, "The ute was switched off, so Camp stopped and your settings were restored.")
         }
-        // Leaving Park ends Camp.
-        scope.launch {
+        // Leaving Park ends Camp. Switching the Camp tab off ends it too, so nothing stays dimmed or folded.
+        scope.whileOn(ctx.container.prefs, AppTab.CAMP, Dispatchers.Default, onOff = {
+            if (_state.value != State.OFF) stop(ctx, "Camp ended: its tab was switched off.")
+        }) {
             ctx.container.vehicle.readings.collect { r ->
                 if (_state.value != State.ON) return@collect
                 val gear = r["vehicle.gear"]?.raw?.let { ctx.container.vehicle.labelFor("vehicle.gear", it) } ?: return@collect
@@ -157,7 +161,16 @@ object CampMode {
         val v = c.vehicle
         val failed = mutableListOf<String>()
         withContext(Dispatchers.IO) {
-            if (sp.contains("brightness")) runCatching { c.adb.shell("settings put system screen_brightness ${sp.getInt("brightness", 128)}") }
+            if (sp.contains("brightness")) {
+                // The screen is nearly black in Camp, so this one is worth a few tries.
+                var ok = false
+                for (i in 0 until 4) {
+                    ok = runCatching { c.adb.shell("settings put system screen_brightness ${sp.getInt("brightness", 128)}").ok }.getOrDefault(false)
+                    if (ok) break
+                    kotlinx.coroutines.delay(1500)
+                }
+                if (!ok) failed += "The screen brightness didn't go back. Turn it up in BYD's quick panel."
+            }
             if (sp.getBoolean("bluetooth", false)) {
                 val bt = runCatching { android.bluetooth.BluetoothAdapter.getDefaultAdapter() }.getOrNull()
                 if (runCatching { bt?.enable() }.getOrNull() != true) failed += "Couldn't switch Bluetooth back on. Use BYD's quick panel."

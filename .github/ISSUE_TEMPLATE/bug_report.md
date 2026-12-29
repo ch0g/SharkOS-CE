@@ -4,6 +4,9 @@ about: Something doesn't work as expected
 labels: bug
 ---
 
+<!-- Report a problem (Settings › Updates in the car) fills in the versions for you. -->
+
+**Which app:** SharkOS CE in the car / Windows installer
 **Firmware version:**
 **SharkOS CE version:**
 

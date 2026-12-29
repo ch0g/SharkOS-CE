@@ -108,7 +108,7 @@
       ]
     },
     "motor.frontTorque": {
-      "_note": "cloud.getDriverMotorTorque(1). Read 5000 stopped, so zero = 5000 (offset -5000 applied). Scale unverified.",
+      "_note": "cloud.getDriverMotorTorque(1). Read 5000 stopped, so zero = 5000 (offset -5000 applied). Scale unverified (assumed 1 N·m per step). Trail page motor power = rpm × N·m × 2π/60000. CHECK.",
       "offset": -5000,
       "read": [
         {
@@ -123,7 +123,7 @@
       ]
     },
     "motor.rearTorque": {
-      "_note": "cloud.getDriverMotorTorque(2). Read raw 0 stopped (unlike front = 5000) and sat at 0 for a whole drive (29 Nov 2026), so raw 0 = NO SIGNAL (OffRoadScreen.torque() shows 'No signal' / 'Spinning' from rpm). Encoding when it does report is unknown; drive logs 'SharkCar TRACTION' lines will show it.",
+      "_note": "cloud.getDriverMotorTorque(2). Read raw 0 stopped (unlike front = 5000) and sat at 0 for a whole drive (29 Nov 2026), so raw 0 = NO SIGNAL (OffRoadScreen.torque() shows 'No signal' / 'Spinning' from rpm). Encoding when it does report is unknown; drive logs 'SharkCar TRACTION' lines will show it. Assumed: zero = 0 for the rear torque (front 5000), 1 N·m per step. CHECK.",
       "read": [
         {
           "caradapter": "cloud",
@@ -137,8 +137,8 @@
       ]
     },
     "motor.frontTemp": {
-      "_note": "cloud.getDriverMotorTemperature(1). Offset -40 for standard CAN motor temperature.",
-      "offset": -40,
+      "_note": "cloud.getDriverMotorTemperature(1). Offset 0 (raw = deg C) since 29 Dec 2026; it was -40 before, the usual CAN offset. Unverified. CHECK on a drive against a known temperature.",
+      "offset": 0,
       "read": [
         {
           "caradapter": "cloud",
@@ -152,8 +152,8 @@
       ]
     },
     "motor.rearTemp": {
-      "_note": "cloud.getDriverMotorTemperature(2). Offset -40 for standard CAN motor temperature.",
-      "offset": -40,
+      "_note": "cloud.getDriverMotorTemperature(2). Offset 0 (raw = deg C) since 29 Dec 2026; it was -40 before, the usual CAN offset. Unverified. CHECK on a drive against a known temperature.",
+      "offset": 0,
       "read": [
         {
           "caradapter": "cloud",
@@ -277,7 +277,7 @@
       ]
     },
     "drive.mode": {
-      "_note": "setting.getDriveMode: 1 = Normal, 2 = Eco VERIFIED 4 Dec 2026 evening (owner switched modes: Normal read 1, Eco read 2; an earlier read of 2 was taken while in Eco). Sport 3 NOT verified. READ ONLY: this firmware has no setDriveMode (checked 14 Nov).",
+      "_note": "setting.getDriveMode: 1 = Normal, 2 = Eco VERIFIED 4 Dec 2026 evening (owner switched modes: Normal read 1, Eco read 2; an earlier read of 2 was taken while in Eco). Sport 3 NOT verified. READ ONLY: this firmware has no setDriveMode (checked 14 Nov). 29 Dec 2026: 4 Snow, 5 Sand, 6 Mud, 7 Mountain added from another Shark 6 app's decoding (getDriveMode 1..7 = normal, eco, sport, snow, sand, mud, mountain); not verified here. Terrain itself is drive.roadMode.",
       "read": [
         {
           "caradapter": "setting",
@@ -297,7 +297,11 @@
       "labels": {
         "Normal": 1,
         "Eco": 2,
-        "Sport": 3
+        "Sport": 3,
+        "Snow": 4,
+        "Sand": 5,
+        "Mud": 6,
+        "Mountain": 7
       }
     },
     "drive.regenLevel": {
@@ -437,7 +441,7 @@
       }
     },
     "chassis.autoHold": {
-      "_note": "Auto Hold, READ ONLY. bydauto ADAS getAVHState and assist.getAutoParkingState both read 0 when OFF.",
+      "_note": "Auto Hold, READ ONLY. bydauto ADAS getAVHState and assist.getAutoParkingState both read 0 when OFF. 1 and 2 both show as on (2 is probably 'holding', unverified).",
       "read": [
         {
           "bydauto": "adas.BYDAutoADASDevice",
@@ -455,7 +459,10 @@
       ],
       "labels": {
         "off": 0,
-        "on": 1
+        "on": [
+          1,
+          2
+        ]
       }
     },
     "chassis.stability": {
@@ -1090,7 +1097,7 @@
       }
     },
     "climate.dualSync": {
-      "_note": "Hardware Dual/Sync mode on HVAC module (1 = Sync/Single, 2 = Dual).",
+      "_note": "Hardware Dual/Sync mode on HVAC module (1 = Sync/Single, 2 = Dual). 29 Dec 2026: the setter only exists with two arguments (source 0, value), so the old one-argument write never ran. Verified on the car: in Sync the car copies the driver's temperature to the passenger, writing the passenger temperature drops it back to Dual, and Dual restores the passenger's earlier temperature.",
       "read": [
         {
           "caradapter": "hvac",
@@ -1104,6 +1111,9 @@
           "caradapter": "hvac",
           "methods": [
             "setAcTemperatureControlMode"
+          ],
+          "args": [
+            0
           ]
         }
       ],
@@ -1139,7 +1149,7 @@
       }
     },
     "advanced.hudSnow": {
-      "_note": "HUD Mode / Snow Mode (BydCarSettings BYDAutoSettingDevice.getHudMode / setHudMode). Verified on car 16 Nov 2026: 1 = on, 2 = off (both round-trips confirmed=true).",
+      "_note": "HUD Mode (BYDAutoSettingDevice.getHudMode / setHudMode): 1 = Classic, 2 = Snow, 3 = Sand (BydCarSettings HudUpShowFragment writes the mode button position + 1; buttons Classic, Snow[, Sand]). Snow on = 2, off = 1 (Classic). FIXED 29 Dec 2026: before v0.7.102 this was inverted (1 = on, 2 = off), so turning Snow mode off (tile or Startup memory) put the HUD INTO Snow mode, which stopped the HUD brightening by itself in daylight (owner report).",
       "read": [
         {
           "bydauto": "setting.BYDAutoSettingDevice",
@@ -1169,9 +1179,9 @@
         }
       ],
       "labels": {
-        "on": 1,
+        "on": 2,
         "off": [
-          2,
+          1,
           0
         ]
       }
@@ -1443,6 +1453,9 @@
           "caradapter": "hvac",
           "methods": [
             "setAcWindLevel"
+          ],
+          "args": [
+            0
           ]
         },
         {
@@ -1485,7 +1498,7 @@
       "_note": "Verified 2026-11-07 (BYD climate app + BydHvac ACManagerImpl): caradapter getAcControlMode 2 = Auto, 1 = Manual. Write is the two-arg HvacAdapterManager.setAcControlMode(device, mode) with the same codes (the one-arg version doesn't exist). BYDAutoAcDevice uses 0 = Auto, 1 = Manual and translates. Changing airflow in BYD's app drops Auto to manual."
     },
     "climate.ac": {
-      "_note": "setAcCompressorState/getAcCompressorState are empty stubs in the caradapter. setAcCompressorMode(source, mode) goes straight to the car's setAcTurnOn: 1 = on, 2 = off, 0 = no request (ignored). Reads report 1 = on, 0 = off. Tested on the car 2026-11-05: on works with 1, off with 0 did nothing.",
+      "_note": "setAcCompressorState/getAcCompressorState are empty stubs in the caradapter. setAcCompressorMode(source, mode) goes straight to the car's setAcTurnOn: 1 = on, 2 = off, 0 = no request (ignored). Reads report 1 = on, 0 = off. Tested on the car 2026-11-05: on works with 1, off with 0 did nothing. Off = 2 isn't confirmed by read-back yet.",
       "read": [
         {
           "bydauto": "ac.BYDAutoAcDevice",
@@ -2286,7 +2299,7 @@
       "_note": "Terrain mode (getGoalRoadMode). VERIFIED 14 Nov 2026 by cycling the car's scroll wheel: Normal 1, Snow 2, Mud 3, Sand 4, Mountain 5. Eco and Sport do NOT change this code (it stays 1): they are the separate drive.mode signal. Wading is switched on in BYD settings and its code is not known. READ ONLY in SharkOS-CE: terrain modes are chosen on the scroll wheel (BYD confirms some of them, which change safety systems)."
     },
     "drive.hillDescent": {
-      "_note": "Verified 2026-11-07 with BYD's ADAS > Safety Assist > Hill Descent Control switch: caradapter.assist.getSteepDescentSlowDownState reads 1 = on, 0 = off. caradapter.cabin.getHdcState stayed 0 with the switch on (probably 'HDC actively braking'), so it isn't read here. BYDAutoADASDevice.setHDCState is an empty stub. BYDAutoDiPilotDevice.setSteepDescentSlowDownState passes straight through to the assist adapter. Writes: 1 = on (confirmed), 0 = ignored (no request), so off writes 2.",
+      "_note": "Verified 2026-11-07 with BYD's ADAS > Safety Assist > Hill Descent Control switch: caradapter.assist.getSteepDescentSlowDownState reads 1 = on, 0 = off. caradapter.cabin.getHdcState stayed 0 with the switch on (probably 'HDC actively braking'), so it isn't read here. BYDAutoADASDevice.setHDCState is an empty stub. BYDAutoDiPilotDevice.setSteepDescentSlowDownState passes straight through to the assist adapter. Writes: 1 = on (confirmed), 0 = ignored (no request), so off writes 2. Unknown what a read of 2 means here; maybe HDC working.",
       "read": [
         {
           "caradapter": "assist",
@@ -2312,7 +2325,7 @@
       }
     },
     "advanced.laneAssist": {
-      "_note": "BydCarSettings ActiveSafeViewModel: getLaneAssistType reads 0 = off, 1 = warning, 2 = prevention, 3 = all (on). Writing uses BYD CAN command codes: setLaneAssistType(1) = off, setLaneAssistType(4) = all (on), setLaneAssistType(5) = prevention, setLaneAssistType(2) = warning.",
+      "_note": "BydCarSettings ActiveSafeViewModel: getLaneAssistType reads 0 = off, 1 = warning, 2 = prevention, 3 = all (on). Writing uses BYD CAN command codes: setLaneAssistType(1) = off, setLaneAssistType(4) = all (on), setLaneAssistType(5) = prevention, setLaneAssistType(2) = warning. This follows BYD Settings' ActiveSafeViewModel. Not checked on the car.",
       "read": [
         {
           "caradapter": "assist",

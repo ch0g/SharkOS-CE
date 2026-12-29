@@ -17,6 +17,8 @@ import android.os.StatFs
 import android.os.SystemClock
 import android.util.Log
 import com.sharkhome.launcher.car.VehicleRepository
+import com.sharkhome.launcher.settings.AppTab
+import com.sharkhome.launcher.settings.whileOn
 import com.sharkhome.launcher.system.LocalAdb
 import com.sharkhome.launcher.system.LocalAdb.Companion.q
 import kotlinx.coroutines.CoroutineScope
@@ -24,8 +26,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.io.File
 import kotlinx.coroutines.sync.withLock
@@ -126,6 +130,7 @@ class DashCamEngine(
     private val scope: CoroutineScope,
     private val adb: LocalAdb,
     private val vehicle: VehicleRepository,
+    private val prefs: com.sharkhome.launcher.settings.Prefs,
     /** The latest GPS fix, for the optional location in photos. */
     private val gpsFix: () -> android.location.Location? = { null },
 ) {
@@ -291,15 +296,39 @@ class DashCamEngine(
             if (Build.VERSION.SDK_INT >= 33) ctx.registerReceiver(powerReceiver, f, Context.RECEIVER_EXPORTED)
             else ctx.registerReceiver(powerReceiver, f)
         }
+    }
+
+    /** Starts the background loops. Called once the app container is built. */
+    fun begin() {
+        // Live view for whoever asks (this tab, the Trail cameras, the cluster cameras): idle until the first request, and
+        // idle again once the helper has stopped. Not tied to the DashCam tab, because the other tabs use it too.
         scope.launch(Dispatchers.IO) {
             while (true) {
+                if (liveUsers.value == 0 && !_previewing.value && !previewAlive()) liveUsers.first { it > 0 }
+                // Without the recorder loop below, nothing else keeps the status fresh.
+                if (!prefs.tabOn(AppTab.DASHCAM)) runCatching { refreshStatus() }
                 try { previewStep() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (t: Throwable) {
                     android.util.Log.e("SharkCar", "dashcam live view step failed: $t")
                 }
                 delay(1000)
             }
         }
-        scope.launch(Dispatchers.IO) {
+        // The recorder: only while the DashCam tab is on. Switching the tab off stops a recording and saves its last clip.
+        scope.whileOn(prefs, AppTab.DASHCAM, Dispatchers.IO, onOff = {
+            _askPrompt.value = false
+            resumeOnDrive = false
+            // A recorder that was just starting reports in a few seconds later, so look more than once.
+            for (i in 0 until 5) {
+                refreshStatus()
+                if (_status.value.running || _status.value.stale) {
+                    Log.e(TAG, "DashCam tab switched off -> stopping the recording")
+                    withTimeoutOrNull(15_000) { _busy.first { it == null } }
+                    stop()
+                    break
+                }
+                delay(1000)
+            }
+        }) {
             while (true) {
                 // One failing step (a missing folder, a helper that isn't answering) must not end this loop for good,
                 // or recording would stop being supervised until the app restarts.
@@ -536,6 +565,13 @@ class DashCamEngine(
 
     suspend fun start(fromAuto: Boolean = false): Boolean = helperLock.withLock { startLocked(fromAuto) }
 
+    /** Runs [block] beyond the life of the screen that asked for it, so leaving a tab can't cut a save or a start short. */
+    fun launch(block: suspend () -> Unit) {
+        scope.launch(Dispatchers.Main) {
+            try { block() } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (t: Throwable) { Log.e(TAG, "action failed: $t") }
+        }
+    }
+
     private suspend fun startLocked(fromAuto: Boolean): Boolean {
         refreshStatus()
         val cur = _status.value
@@ -592,6 +628,10 @@ class DashCamEngine(
             Log.e(TAG, "start failed; helper log: $log")
             _lastResult.value = "The recorder didn't start. ${log.take(160)}"
             return false
+        } catch (e: java.io.IOException) {
+            Log.e(TAG, "start failed: $e")
+            _lastResult.value = "Couldn't reach the car's shell. Turn on USB debugging, then try again."
+            return false
         } finally {
             _busy.value = null
         }
@@ -609,8 +649,9 @@ class DashCamEngine(
             adb.shell("P=\$(pidof sc); [ -n \"\$P\" ] && kill -TERM \$P; echo sent")
             repeat(20) {
                 delay(500)
-                val alive = runCatching { adb.shell("pidof sc").output.trim() }.getOrDefault("")
-                if (alive.isEmpty()) {
+                // null = the check itself failed, which says nothing about the recorder.
+                val alive = runCatching { adb.shell("pidof sc").output.trim() }.getOrNull()
+                if (alive != null && alive.isEmpty()) {
                     refreshStatus()
                     if (_status.value.running) markStopped(pid)
                     autoStarted = false
@@ -627,6 +668,9 @@ class DashCamEngine(
             refreshStatus()
             autoStarted = false
             parkedSinceMs = 0L
+        } catch (e: java.io.IOException) {
+            Log.e(TAG, "stop failed: $e")
+            _lastResult.value = "Couldn't reach the recorder to stop it. Check that USB debugging is on, then try again."
         } finally {
             _busy.value = null
         }
@@ -751,6 +795,8 @@ class DashCamEngine(
         get() = sp.getBoolean("resumeOnDrive", false)
         set(v) { sp.edit().putBoolean("resumeOnDrive", v).apply() }
 
+    private var lastResumeTryMs = -60_000L
+
     /** Moving by the car's speed or a fresh GPS fix: counts as driving even when the gear can't be read. */
     private fun moving(): Boolean {
         val kmh = vehicle.readings.value["vehicle.speedKmh"]?.raw
@@ -773,10 +819,11 @@ class DashCamEngine(
         val driving = gear == "D" || gear == "R" || moving()
         if (!s.running) {
             notDrivingSinceMs = 0L
-            if (resumeOnDrive && driving) {
-                resumeOnDrive = false
+            // Stays armed until it has really started; a failed start is tried again after 30 s.
+            if (resumeOnDrive && driving && SystemClock.elapsedRealtime() - lastResumeTryMs > 30_000L) {
+                lastResumeTryMs = SystemClock.elapsedRealtime()
                 Log.e(TAG, "driving again -> resuming recording")
-                start(fromAuto = false)
+                if (start(fromAuto = false)) resumeOnDrive = false
             }
             return
         }
@@ -796,6 +843,8 @@ class DashCamEngine(
 
     private val joining = java.util.concurrent.atomic.AtomicBoolean(false)
     private var lastJoinScanMs = 0L
+    /** Folders whose join failed, and when: tried again after half an hour, not every 30 s. */
+    private val joinFailedMs = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private val durCache = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     /** Duration of an MP4 in ms (cached), or null if it can't be read. */
@@ -844,6 +893,7 @@ class DashCamEngine(
     }
 
     private suspend fun joinCam(dir: File) {
+        if (SystemClock.elapsedRealtime() - (joinFailedMs[dir.path] ?: -1_800_000L) < 1_800_000L) return
         File(dir, "join.tmp").delete()
         val all = dir.listFiles { f -> f.isFile && f.name.endsWith(".mp4") && f.length() > 1024 }?.sortedBy { it.name } ?: return
         // A join interrupted after the new clip was in place but before the pieces were removed: finish removing them.
@@ -860,7 +910,7 @@ class DashCamEngine(
             if (group.size < 2) continue
             val tmp = File(dir, "join.tmp")
             val ok = joinPieces(group, tmp) && tmp.length() > 1024
-            if (!ok) { Log.e(TAG, "join of ${dir.parentFile?.name}/${dir.name} failed; keeping the pieces"); tmp.delete(); return }
+            if (!ok) { Log.e(TAG, "join of ${dir.parentFile?.name}/${dir.name} failed; keeping the pieces"); tmp.delete(); joinFailedMs[dir.path] = SystemClock.elapsedRealtime(); return }
             val out = File(dir, group[0].name.removeSuffix(".mp4") + JOINED_SUFFIX)
             if (!tmp.renameTo(out)) { tmp.delete(); return }
             Log.e(TAG, "joined ${group.size} pieces -> ${dir.parentFile?.name}/${dir.name}/${out.name} (${out.length() shr 20} MB)")

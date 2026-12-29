@@ -217,7 +217,7 @@ internal fun HomeAssistantWidget(
                 val msg = when {
                     !status.connected && status.error != null -> status.error ?: "Unable to reach Home Assistant."
                     status.entityCount == 0 -> "Connecting to Home Assistant…"
-                    else -> "No sensors or controls picked yet. Use ⚙ Options or Settings › Home Assistant to pick entities."
+                    else -> "No sensors or controls picked yet. Use Options or Settings › Home Assistant to pick entities."
                 }
                 T(msg, 15, color = if (!status.connected && status.error != null) C.Alert else C.InkMuted, maxLines = 3)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1359,13 +1359,13 @@ internal fun HomeAssistantTabScreen(
                     Spacer(Modifier.weight(1f))
                     T("Connect Home Assistant", 24, FontWeight.SemiBold)
                     T(
-                        "Set up your local or remote Home Assistant URL and Long-Lived Access Token in Settings › Home Assistant.",
+                        "Add your server's address and access token in settings. You can do it from your phone.",
                         17,
                         color = C.InkMuted,
                         maxLines = 3,
                     )
                     DButton(
-                        text = "Open HA Settings",
+                        text = "Set it up",
                         onClick = onOpenSettings,
                         style = BtnStyle.Primary,
                         height = 52.dp,
@@ -1378,7 +1378,7 @@ internal fun HomeAssistantTabScreen(
                     Spacer(Modifier.weight(1f))
                     T("No Home Assistant cards yet", 24, FontWeight.SemiBold)
                     T(
-                        "Add a card to group rooms, climate zones, solar sensors, lights, or covers on this screen.",
+                        "Add a card for a room, or for things you check often.",
                         17,
                         color = C.InkMuted,
                         maxLines = 3,
@@ -2087,7 +2087,7 @@ internal fun HomeAssistantSettingsTab(onOpenHaTab: () -> Unit = {}) {
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         T("Show Home Assistant in sidebar", 17, FontWeight.Medium)
-                        T("Adds a dedicated Home Assistant tab with customizable cards to the sidebar and drawer.", 13, color = C.InkMuted, maxLines = 2)
+                        T("Its own page of cards, on the menu", 13, color = C.InkMuted, maxLines = 2)
                     }
                     PillSwitch(
                         on = c.prefs.haTabVisible,
@@ -2425,7 +2425,7 @@ internal fun HaGaugeWidgetOptions(
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (!status.configured) {
             T("Connect Home Assistant first to pick a numeric sensor.", 16, color = C.InkMuted)
-            DButton("Open HA Settings", onOpenSettings, style = BtnStyle.Primary, height = 48.dp, textSize = 15)
+            DButton("Set it up", onOpenSettings, style = BtnStyle.Primary, height = 48.dp, textSize = 15)
             return
         }
 

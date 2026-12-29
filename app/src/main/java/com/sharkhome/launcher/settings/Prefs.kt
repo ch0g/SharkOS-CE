@@ -159,11 +159,40 @@ class Prefs(ctx: Context) : com.sharkhome.launcher.homeassistant.HaTabStorage {
     private val _changes = MutableStateFlow(0)
     val changes: StateFlow<Int> = _changes
 
+    /** Redraws screens that show something kept outside the preferences. */
+    fun touch() = _changes.update { it + 1 }
+
+    /** Lets paired phones reach the car over Wi-Fi (Settings › Phone app). */
+    var companionOn: Boolean
+        get() = sp.getBoolean("companionOn", false)
+        set(v) = edit { putBoolean("companionOn", v) }
+
     private fun edit(block: android.content.SharedPreferences.Editor.() -> Unit) {
         val editor = sp.edit()
         editor.block()
         editor.apply()
         _changes.update { it + 1 }
+    }
+
+    init {
+        // Decided once, before anything else is stored: an install that already has settings skips the setup wizard.
+        if (!sp.contains("setupDone")) sp.edit().putBoolean("setupDone", sp.all.isNotEmpty()).apply()
+    }
+
+    /** False until the setup wizard has been finished or skipped. Settings › Tabs can start it again. */
+    var setupDone: Boolean
+        get() = sp.getBoolean("setupDone", true)
+        set(v) = edit { putBoolean("setupDone", v) }
+
+    /** Tabs switched off (see [AppTab]). */
+    var disabledTabs: Set<AppTab>
+        get() = (sp.getString("disabledTabs", "") ?: "").split(',').mapNotNull { AppTab.fromId(it) }.toSet()
+        set(v) = edit { putString("disabledTabs", v.joinToString(",") { it.id }) }
+
+    fun tabOn(tab: AppTab): Boolean = tab !in disabledTabs
+
+    fun setTab(tab: AppTab, on: Boolean) {
+        disabledTabs = if (on) disabledTabs - tab else disabledTabs + tab
     }
 
     var driverOnRight: Boolean
@@ -588,7 +617,12 @@ class Prefs(ctx: Context) : com.sharkhome.launcher.homeassistant.HaTabStorage {
         com.sharkhome.launcher.homeassistant.HaTabStore.onClearCredentials(this)
     }
 
+    /** Set up, and the Home Assistant tab is on. Nothing contacts the server otherwise. */
     val haConfigured: Boolean
+        get() = tabOn(AppTab.HOME_ASSISTANT) && haHasDetails
+
+    /** An address and token are saved, whether or not the tab is on. */
+    val haHasDetails: Boolean
         get() = (haLocalUrl.isNotBlank() || haRemoteUrl.isNotBlank()) && haToken.isNotBlank()
 
     /** Weather widget bottom strip: "daily" (5-day), "hourly" (next hours), or "both" (tall widget). */

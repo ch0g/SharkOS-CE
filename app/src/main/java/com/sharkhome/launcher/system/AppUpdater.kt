@@ -492,7 +492,9 @@ class AppUpdater(
             val a = assetsArr.getJSONObject(i)
             val name = a.optString("name", "")
             val url = a.optString("browser_download_url", "")
-            if (!name.endsWith(".apk", ignoreCase = true) || url.isBlank()) null
+            // The phone app has its own APK and its own version numbers, and must never be taken for this one.
+            val forPhones = name.contains("phone", ignoreCase = true) || name.contains("companion", ignoreCase = true)
+            if (!name.endsWith(".apk", ignoreCase = true) || url.isBlank() || forPhones) null
             else ReleaseAsset(name, url, a.optLong("size", 0L))
         }
         fun isHelper(a: ReleaseAsset): Boolean {

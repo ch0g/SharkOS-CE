@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -74,6 +75,7 @@ import com.sharkhome.launcher.Screen
 import com.sharkhome.launcher.media.AudioRepository
 import com.sharkhome.launcher.NavLauncher
 import com.sharkhome.launcher.container
+import com.sharkhome.launcher.settings.AppTab
 import com.sharkhome.launcher.media.AaNavInfo
 import com.sharkhome.launcher.media.MediaLaunch
 import com.sharkhome.launcher.media.NowPlaying
@@ -154,8 +156,10 @@ private fun Car.combinedRange(): Double? = totalKm()
 
 private fun Car.parkedLine(): String {
     val g = label("vehicle.gear")
-    val state = when (g) { null, "P" -> "Parked"; "N" -> "Neutral"; else -> "Gear $g" }
-    return when (label("body.locked")) { "locked" -> "$state · Locked"; "unlocked" -> "$state · Unlocked"; else -> state }
+    // No gear reading (the car service isn't answering): say nothing rather than "Parked".
+    val state = when (g) { null -> null; "P" -> "Parked"; "N" -> "Neutral"; else -> "Gear $g" }
+    val lock = when (label("body.locked")) { "locked" -> "Locked"; "unlocked" -> "Unlocked"; else -> null }
+    return listOfNotNull(state, lock).joinToString(" · ").ifEmpty { "Waiting for the car" }
 }
 
 private val DOORS = listOf(
@@ -329,7 +333,7 @@ internal fun DrivingCard(car: Car, speed: Double?, modifier: Modifier = Modifier
         CarImage(Modifier.fillMaxWidth().weight(1f).heightIn(min = 60.dp), CarView.REAR)
         Hairline()
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            LabelValue("Drive mode", car.readable("drive.roadMode"), Modifier.weight(1f))
+            LabelValue("Drive mode", car.readable("drive.mode"), Modifier.weight(1f))
             LabelValue("Power", car.readable("vehicle.powerMode"), Modifier.weight(1f))
             LabelValue("Gear", car.label("vehicle.gear") ?: "—", Modifier.weight(1f))
             LabelValue("Hill Descent", if (car.available("drive.hillDescent")) (if (car.on("drive.hillDescent")) "On" else "Off") else "—", Modifier.weight(1f))
@@ -1259,11 +1263,11 @@ internal fun ClimateHeaderButtons(car: Car, height: Dp, textSize: Int) {
             hPad = 12.dp,
         )
         DButton("Sync", {
-            val next = !c.prefs.climateSync
+            val next = !c.vehicle.isClimateSynced()
             c.prefs.climateSync = next
             car.setLabel("climate.dualSync", if (next) "on" else "off")
-            if (next) car.n("climate.tempDriver")?.let { car.set("climate.tempPassenger", it) }
-        }, minWidth = 64.dp, height = height, textSize = textSize, selected = c.prefs.climateSync,
+            if (next) c.vehicle.mirrorDriverTemp()
+        }, minWidth = 64.dp, height = height, textSize = textSize, selected = c.vehicle.isClimateSynced(),
             selectedFill = ClimateLook.selectedFill(palette, "Sync", accent),
             selectedInk = ClimateLook.selectedInk(palette, "Sync", accent),
             hPad = 12.dp,
@@ -1315,7 +1319,7 @@ internal fun TempStepper(car: Car, who: String, modifier: Modifier, big: Boolean
         // The big version sits in a card already titled with the seat, so it skips its own label.
         if (!big) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             T(who, 15, color = C.InkSecondary)
-            if (c.prefs.climateSync && who == "Passenger") {
+            if (c.vehicle.isClimateSynced() && who == "Passenger") {
                 Box(Modifier.clip(Radius4).background(LocalAccent.current.copy(alpha = 0.15f)).padding(horizontal = 6.dp, vertical = 2.dp)) {
                     T("SYNC", 14, FontWeight.Bold, color = LocalAccent.current)
                 }
@@ -1450,11 +1454,12 @@ internal fun ShortcutRow(
     val showPages = "pages" !in hidden
     val allFavs = if (showApps) c.apps.dock(all, c.prefs.dock) else emptyList()
     val items = if (!showPages) emptyList() else buildList {
-        add(Triple("Controls", Ic.Sliders) { onNavigate(Screen.QUICK_SETTINGS) })
-        add(Triple("Drive", Ic.OffRoad) { onNavigate(Screen.OFFROAD) })
-        add(Triple("Gauges", Ic.Gauges) { onNavigate(Screen.GAUGES) })
-        add(Triple("Car", Ic.Vehicle) { onNavigate(Screen.VEHICLE) })
-        add(Triple("Apps", Ic.Apps) { onNavigate(Screen.APPS) })
+        val off = c.prefs.disabledTabs
+        if (AppTab.CONTROLS !in off) add(Triple("Controls", Ic.Sliders) { onNavigate(Screen.QUICK_SETTINGS) })
+        if (AppTab.DRIVE !in off) add(Triple("Drive", Ic.OffRoad) { onNavigate(Screen.OFFROAD) })
+        if (AppTab.DRIVE !in off) add(Triple("Gauges", Ic.Gauges) { onNavigate(Screen.GAUGES) })
+        if (AppTab.CAR !in off) add(Triple("Car", Ic.Vehicle) { onNavigate(Screen.VEHICLE) })
+        if (AppTab.APPS !in off) add(Triple("Apps", Ic.Apps) { onNavigate(Screen.APPS) })
         if (c.prefs.haConfigured) {
             add(Triple("HA", Ic.HomeAssistant) { onNavigate(Screen.HA_TAB) })
         }
@@ -1686,7 +1691,15 @@ internal fun MediaCard(modifier: Modifier, hidden: Set<String> = emptySet()) {
         if ("eq" !in hidden && roomForEq) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 T("Sound", 18, color = C.InkSecondary, modifier = Modifier.weight(1f))
+                val geq by c.audio.graphicEq.state.collectAsState()
+                var showEq by remember { mutableStateOf(false) }
+                SmallButton(
+                    if (geq.enabled) "EQ: ${com.sharkhome.launcher.media.GraphicEq.PRESETS[geq.preset].first}" else "Equaliser",
+                    { showEq = true }, height = 40.dp, primary = geq.enabled,
+                )
+                Spacer(Modifier.width(10.dp))
                 SmallButton("BYD Audio settings", { c.apps.launchPackage(AudioRepository.BYD_SETTINGS_PKG, "BYD Settings") }, height = 40.dp)
+                if (showEq) EqualiserDialog { showEq = false }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1700,6 +1713,49 @@ internal fun MediaCard(modifier: Modifier, hidden: Set<String> = emptySet()) {
             }
         }
     }
+    }
+}
+
+/** The 10-band equaliser (GraphicEq): on/off, presets, and a +/- per band. */
+@Composable
+private fun EqualiserDialog(onClose: () -> Unit) {
+    val c = LocalContext.current.container
+    val eq = c.audio.graphicEq
+    val st by eq.state.collectAsState()
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose) {
+        DCard(Modifier.width(1120.dp), spacing = 16.dp) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    T("Equaliser", 26, FontWeight.SemiBold)
+                    T(
+                        when {
+                            !st.available -> "Not available on this head unit${st.error?.let { " · $it" } ?: ""}"
+                            !st.inCharge -> "Another app's equaliser is in charge right now. Switch it off there, or reopen this."
+                            else -> "Applies to the car's media sound (radio, Bluetooth, apps). Not Android Auto. On top of BYD's Dynaudio setting."
+                        },
+                        15, color = if (!st.available || !st.inCharge) C.Warn else C.InkMuted, maxLines = 2,
+                    )
+                }
+                PillSwitch(st.enabled, { eq.setEnabled(it) })
+            }
+            val names = com.sharkhome.launcher.media.GraphicEq.PRESETS.map { it.first }
+            LineSegmented(names, st.preset, { eq.usePreset(it) }, height = 56.dp, textSize = 16)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                com.sharkhome.launcher.media.GraphicEq.BANDS.forEachIndexed { i, hz ->
+                    val g = st.gains[i]
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DButton("+", { eq.setBand(i, g + 1f) }, Modifier.fillMaxWidth(), height = 52.dp, textSize = 22, hPad = 0.dp)
+                        T(if (g > 0) "+%.0f".format(g) else "%.0f".format(g), 20, FontWeight.Medium, if (st.enabled && g != 0f) C.Ink else C.InkMuted)
+                        DButton("−", { eq.setBand(i, g - 1f) }, Modifier.fillMaxWidth(), height = 52.dp, textSize = 22, hPad = 0.dp)
+                        T(if (hz >= 1000) "${hz / 1000}k" else "$hz", 15, color = C.InkMuted)
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                T("dB per band, −12 to +12. Hz along the bottom.", 14, color = C.InkMuted, modifier = Modifier.weight(1f))
+                DButton("Done", onClose, style = com.sharkhome.launcher.ui.components.BtnStyle.Primary, minWidth = 140.dp, height = 52.dp)
+            }
+        }
     }
 }
 
