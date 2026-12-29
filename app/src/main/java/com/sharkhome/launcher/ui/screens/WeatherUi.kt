@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import com.sharkhome.launcher.container
 import com.sharkhome.launcher.ui.C
 import com.sharkhome.launcher.ui.LocalAccent
+import com.sharkhome.launcher.ui.WeatherLook
 import com.sharkhome.launcher.ui.components.DButton
 import com.sharkhome.launcher.ui.components.DCard
 import com.sharkhome.launcher.ui.components.Eyebrow
@@ -95,15 +96,41 @@ internal fun weatherIcon(code: Int, day: Boolean): ImageVector = when (code) {
     else -> Icons.Rounded.Cloud
 }
 
-/** Colour that goes with [weatherIcon], so the kind of weather reads at a glance: amber sun, blue rain, icy snow, amber storm. */
+/** Colour that goes with [weatherIcon]. Colour: amber sun, blue rain, icy snow, amber storm. Mono: the current accent. */
 @Composable
-internal fun weatherTint(code: Int, day: Boolean): Color = when (code) {
-    0, 1 -> if (day) C.Warn else C.InkSecondary
-    51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82 -> C.Link
-    71, 73, 75, 77, 85, 86 -> C.Link
-    95, 96, 99 -> C.Warn
-    else -> C.InkSecondary
+internal fun weatherTint(code: Int, day: Boolean): Color {
+    prefsTick()
+    return WeatherLook.iconTint(
+        LocalContext.current.container.prefs.weatherIcons,
+        code,
+        day,
+        LocalAccent.current,
+        C.Warn,
+        C.Link,
+        C.InkSecondary,
+    )
 }
+
+@Composable
+private fun weatherIconsMode(): String {
+    prefsTick()
+    return LocalContext.current.container.prefs.weatherIcons
+}
+
+@Composable
+private fun rainChanceColor(rainPct: Int?, low: Color = C.InkMuted): Color =
+    WeatherLook.rainText(weatherIconsMode(), rainPct, C.Link, low, low)
+
+@Composable
+private fun rainDropTint(rainPct: Int, idleAlpha: Float): Color =
+    WeatherLook.rainIcon(
+        weatherIconsMode(),
+        rainPct,
+        C.Link,
+        C.InkMuted.copy(alpha = idleAlpha),
+        LocalAccent.current,
+        idleAlpha,
+    )
 
 private fun formatHourLabel(timeIso: String, is24h: Boolean, index: Int): String {
     if (index == 0) return "Now"
@@ -146,12 +173,12 @@ private fun formatShortDay(dateIso: String, isToday: Boolean = false): String {
 }
 
 @Composable
-private fun uvTint(uv: Double?): Color = when {
-    uv == null -> C.Ink
-    uv >= 8.0 -> C.Alert
-    uv >= 6.0 -> C.Warn
-    else -> C.Ink
-}
+private fun uvTint(uv: Double?): Color =
+    WeatherLook.uvValue(weatherIconsMode(), uv, C.Ink, C.Warn, C.Alert)
+
+@Composable
+private fun uvRowTint(uv: Double?): Color =
+    WeatherLook.uvRow(weatherIconsMode(), uv, C.InkMuted, C.Warn, C.Alert)
 
 // ---------------------------------------------------------------- home widget
 
@@ -285,7 +312,7 @@ internal fun WeatherWidget(
                                             "· Rain $rp%",
                                             15,
                                             weight = if (rp >= 20) FontWeight.Medium else FontWeight.Normal,
-                                            color = if (rp >= 20) C.Link else C.InkMuted,
+                                            color = rainChanceColor(rp),
                                         )
                                     }
                                 }
@@ -381,7 +408,7 @@ private fun HourlyStrip(hours: List<HourForecast>, is24h: Boolean, roomy: Boolea
                     text = if (rp != null && rp > 0) "$rp%" else " ",
                     size = if (roomy) 15 else 13,
                     weight = if ((rp ?: 0) >= 20) FontWeight.Medium else FontWeight.Normal,
-                    color = if ((rp ?: 0) >= 20) C.Link else C.InkMuted,
+                    color = rainChanceColor(rp),
                 )
             }
         }
@@ -405,7 +432,7 @@ private fun DailyStrip(days: List<DayForecast>, roomy: Boolean = false) {
                     text = if (rp != null && rp > 0) "$rp%" else " ",
                     size = if (roomy) 15 else 13,
                     weight = if ((rp ?: 0) >= 20) FontWeight.Medium else FontWeight.Normal,
-                    color = if ((rp ?: 0) >= 20) C.Link else C.InkMuted,
+                    color = rainChanceColor(rp),
                 )
             }
         }
@@ -418,6 +445,7 @@ private fun DailyStrip(days: List<DayForecast>, roomy: Boolean = false) {
 internal fun WeatherDetailModal(onClose: () -> Unit) {
     val ctx = LocalContext.current
     val c = ctx.container
+    prefsTick()
     val w by c.weather.weather.collectAsState()
     val loading by c.weather.loading.collectAsState()
     val now = rememberClock()
@@ -535,7 +563,7 @@ internal fun WeatherDetailModal(onClose: () -> Unit) {
                                 label = "Rain",
                                 value = wx.rainMm?.let { "${it.fmt(1)} mm" } ?: "0.0 mm",
                                 sub = rainToday,
-                                valueColor = if ((today?.rainPct ?: 0) >= 20) C.Link else C.Ink,
+                                valueColor = rainChanceColor(today?.rainPct, C.Ink),
                                 modifier = Modifier.weight(1f),
                             )
                             val sunrise = formatShortClock(today?.sunriseIso, is24h) ?: "—"
@@ -587,14 +615,14 @@ internal fun WeatherDetailModal(onClose: () -> Unit) {
                                         Icon(
                                             Icons.Rounded.WaterDrop,
                                             null,
-                                            tint = if (rp >= 20) C.Link else C.InkMuted.copy(alpha = 0.5f),
+                                            tint = rainDropTint(rp, 0.5f),
                                             modifier = Modifier.size(13.dp),
                                         )
                                         T(
                                             "$rp%",
                                             14,
                                             weight = if (rp >= 20) FontWeight.Medium else FontWeight.Normal,
-                                            color = if (rp >= 20) C.Link else C.InkMuted,
+                                            color = rainChanceColor(rp),
                                         )
                                     }
                                     h.windKmh?.let { T("${it.fmt(0)} km/h", 13, color = C.InkMuted) }
@@ -649,14 +677,14 @@ internal fun WeatherDetailModal(onClose: () -> Unit) {
                                         Icon(
                                             Icons.Rounded.WaterDrop,
                                             null,
-                                            tint = if (rp >= 20) C.Link else C.InkMuted.copy(alpha = 0.45f),
+                                            tint = rainDropTint(rp, 0.45f),
                                             modifier = Modifier.size(15.dp),
                                         )
                                         T(
                                             rainText,
                                             15,
                                             weight = if (rp >= 20) FontWeight.Medium else FontWeight.Normal,
-                                            color = if (rp >= 20) C.Link else C.InkMuted,
+                                            color = rainChanceColor(rp),
                                         )
                                     }
 
@@ -664,7 +692,7 @@ internal fun WeatherDetailModal(onClose: () -> Unit) {
                                     T(
                                         d.uvMax?.let { "UV ${it.fmt(0)}" } ?: "",
                                         15,
-                                        color = if ((d.uvMax ?: 0.0) >= 6.0) uvTint(d.uvMax) else C.InkMuted,
+                                        color = uvRowTint(d.uvMax),
                                         modifier = Modifier.width(68.dp),
                                     )
 

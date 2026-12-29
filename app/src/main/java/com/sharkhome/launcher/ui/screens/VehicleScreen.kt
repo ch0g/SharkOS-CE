@@ -417,6 +417,17 @@ private fun DisplayTab() {
                 textSize = 16,
             )
         }
+        SettingRow("Weather icons", "Colour keeps the amber sun and blue rain. Mono draws every weather icon in the accent colour.") {
+            val modes = listOf("colour", "mono")
+            LineSegmented(
+                listOf("Colour", "Mono"),
+                modes.indexOf(p.weatherIcons).coerceAtLeast(0),
+                { p.weatherIcons = modes[it] },
+                Modifier.width(340.dp),
+                height = 52.dp,
+                textSize = 16,
+            )
+        }
         SettingRow("Car colour", (com.sharkhome.launcher.ui.components.CarPaints.firstOrNull { it.id == p.carColor } ?: com.sharkhome.launcher.ui.components.CarPaints[0]).let { "${it.name} · ${it.market}" } + "") {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 com.sharkhome.launcher.ui.components.CarPaints.forEach { paint ->

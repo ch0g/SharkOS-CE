@@ -268,6 +268,16 @@ private fun LookStep(p: Prefs) {
             height = 64.dp,
         )
     }
+    WizardRow("Weather icons") {
+        val modes = listOf("colour", "mono")
+        LineSegmented(
+            listOf("Colour", "Mono"),
+            modes.indexOf(p.weatherIcons).coerceAtLeast(0),
+            { p.weatherIcons = modes[it] },
+            Modifier.width(420.dp),
+            height = 64.dp,
+        )
+    }
     WizardRow("Text size") { LineSegmented(SizeLabels, p.fontSize, { p.fontSize = it }, Modifier.width(760.dp), height = 64.dp) }
 }
 

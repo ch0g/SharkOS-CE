@@ -220,6 +220,14 @@ class Prefs(ctx: Context) : com.sharkhome.launcher.homeassistant.HaTabStorage {
         set(v) = edit { putString("seatButtonStyle", com.sharkhome.launcher.ui.SeatLook.style(v)) }
 
     /**
+     * Weather icon colours: "colour" (amber sun, blue rain) or "mono" (the current accent).
+     * Writes bump [changes], so the weather widget and forecast redraw through prefsTick().
+     */
+    var weatherIcons: String
+        get() = com.sharkhome.launcher.ui.WeatherLook.mode(sp.getString("weatherIcons", null))
+        set(v) = edit { putString("weatherIcons", com.sharkhome.launcher.ui.WeatherLook.mode(v)) }
+
+    /**
      * Where the big speed sits on the car widget while driving: "left" (the original layout) or "right".
      * Writes bump [changes], so the driving card redraws through prefsTick().
      */
