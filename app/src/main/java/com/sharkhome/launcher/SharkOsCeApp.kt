@@ -98,6 +98,12 @@ class AppContainer(val app: Application) {
         com.sharkhome.launcher.car.HomeCamera.configure(app, scope)
         com.sharkhome.launcher.system.ReverseReturn.configure(app, scope)
         com.sharkhome.launcher.system.ReverseReturn.prepare(app, scope)
+        scope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(30_000)
+                runCatching { com.sharkhome.launcher.system.HomeRole.heal(app, "periodic") }
+            }
+        }
         com.sharkhome.launcher.car.TestLabBridge.configure(app, scope, theme = {
             // The cluster always uses a dark palette from the design tokens (Shark blue when that theme is chosen) and the accent.
             val p = if (prefs.themeMode == "shark") com.sharkhome.launcher.ui.Palette.Shark else com.sharkhome.launcher.ui.Palette.Dark

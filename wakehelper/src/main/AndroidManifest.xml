@@ -45,5 +45,16 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <!-- Always enabled: SharkOS-CE turns the helper on or off through this signature-protected receiver. -->
+        <receiver
+            android:name=".ControlReceiver"
+            android:exported="true"
+            android:permission="com.sharkhome.launcher.permission.WAKE">
+            <intent-filter>
+                <action android:name="com.sharkhome.wakehelper.SET_ENABLED" />
+                <action android:name="com.sharkhome.wakehelper.STATUS" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

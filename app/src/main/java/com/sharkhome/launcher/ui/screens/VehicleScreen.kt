@@ -678,6 +678,21 @@ private fun DiagnosticsSystemView() {
                         }
                         ProbeRow("Android Auto: map video", videoDetail, if (aaSvcReady && aaProjectionError == null) Status.OK else Status.OFF)
                     }
+                    item {
+                        val helperCtl by com.sharkhome.launcher.system.WakeHelperControl.status.collectAsState()
+                        LaunchedEffect(Unit) {
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                com.sharkhome.launcher.system.WakeHelperControl.refresh(ctx)
+                            }
+                        }
+                        val detail = when {
+                            !helperCtl.installed -> "Not installed"
+                            !helperCtl.supported -> "Installed, too old to switch from SharkOS-CE"
+                            helperCtl.enabled -> "On"
+                            else -> "Off"
+                        }
+                        ProbeRow("Wake helper", detail, if (helperCtl.installed && helperCtl.enabled) Status.OK else Status.OFF)
+                    }
                     item { ProbeRow("GPS", "Position, speed and heading", if (motion.hasGps) Status.OK else Status.OFF) }
                     item { ProbeRow("Tilt sensor", "Pitch and roll (accelerometer)", if (motion.hasTiltSensor) Status.OK else Status.OFF) }
                 }
@@ -1055,6 +1070,40 @@ private fun AboutTab() {
                 }
                 AppUpdater.HelperState.Downloading, AppUpdater.HelperState.Installing -> ThinBar(null, color = accent, height = 6.dp)
                 else -> {}
+            }
+            val helperCtl by com.sharkhome.launcher.system.WakeHelperControl.status.collectAsState()
+            val helperScope = rememberCoroutineScope()
+            LaunchedEffect(helperState) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    com.sharkhome.launcher.system.WakeHelperControl.refresh(ctx)
+                }
+            }
+            Hairline()
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    T("Wake helper", 16, FontWeight.Medium)
+                    T(
+                        when {
+                            !helperCtl.installed -> "Install the helper to use this switch"
+                            !helperCtl.supported -> helperCtl.note
+                            helperCtl.enabled -> "On — reopens SharkOS-CE after standby"
+                            else -> "Off — helper stays installed but does not start on boot"
+                        },
+                        13, color = C.InkMuted, maxLines = 3,
+                    )
+                }
+                PillSwitch(
+                    helperCtl.enabled && helperCtl.installed,
+                    { want ->
+                        if (!helperCtl.installed) return@PillSwitch
+                        helperScope.launch {
+                            com.sharkhome.launcher.system.WakeHelperControl.setEnabled(ctx, want, c.adb)
+                        }
+                    },
+                )
+            }
+            if (helperCtl.installed && !helperCtl.supported) {
+                T(helperCtl.note, 13, color = C.Warn, maxLines = 3)
             }
         }
 

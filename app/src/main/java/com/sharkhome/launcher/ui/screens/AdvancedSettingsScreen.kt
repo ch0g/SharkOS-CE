@@ -202,26 +202,27 @@ fun AdvancedSettingsScreen(go: (Screen) -> Unit, part: Int = 0) {
             val reverseBack by com.sharkhome.launcher.system.ReverseReturn.enabled.collectAsState()
             CheckRow("Come back to SharkOS-CE after BYD's reverse camera closes", reverseBack) { com.sharkhome.launcher.system.ReverseReturn.setEnabled(ctx, it) }
             // GitHub #9 / #10: BYD's Home key and its return-to-home after ~2 min idle both open the default Home app.
-            val homeIntent = remember { android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME) }
-            fun ourHome() = ctx.packageManager.resolveActivity(homeIntent, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
-                ?.activityInfo?.packageName == ctx.packageName
-            var isHome by remember { mutableStateOf(ourHome()) }
-            var homeNote by remember { mutableStateOf<String?>(null) }
-            CheckRow("Use SharkOS-CE as the Home screen (BYD's Home key and the idle return come here)", isHome) { want ->
-                scope.launch {
-                    val target = if (want) "${ctx.packageName}/.MainActivity" else "com.android.launcher3/.home.MainActivity"
-                    val r = runCatching { c.adb.shell("cmd package set-home-activity $target") }.getOrNull()
-                    isHome = ourHome()
-                    android.util.Log.e("SharkCar", "set home $target -> ${r?.exitCode} ${r?.output?.trim()} ourHome=$isHome")
-                    homeNote = when {
-                        isHome == want -> null
-                        r == null || !r.ok -> "Couldn't change the Home app: the app's adb connection isn't working (Apps › Install apps)."
-                        else -> "The head unit didn't accept the change."
-                    }
+            val homeUi by com.sharkhome.launcher.system.HomeRole.ui.collectAsState()
+            LaunchedEffect(Unit) {
+                while (true) {
+                    com.sharkhome.launcher.system.HomeRole.refresh(ctx)
+                    kotlinx.coroutines.delay(2000)
                 }
             }
-            homeNote?.let { Txt(it, 15, color = C.Warn) }
-            Txt("BYD's own home screen is still in the menu under BYD apps. Turn this off to make BYD's launcher the Home screen again.", 14, color = C.Text2, maxLines = 2)
+            CheckRow("Use SharkOS-CE as the Home screen (BYD's Home key and the idle return come here)", homeUi.wantHome) { want ->
+                scope.launch { com.sharkhome.launcher.system.HomeRole.setWanted(ctx, want) }
+            }
+            Txt(
+                homeUi.message.ifBlank { if (homeUi.actuallyHome) "Active" else "BYD launcher is Home" },
+                15,
+                color = when {
+                    homeUi.wantHome && homeUi.actuallyHome -> C.Ok
+                    homeUi.message.startsWith("Couldn't") -> C.Warn
+                    homeUi.wantHome && !homeUi.actuallyHome -> C.Warn
+                    else -> C.Text2
+                },
+            )
+            Txt("BYD's own home screen is still in the menu under BYD apps. Turn this off to make BYD's launcher the Home screen again. Changing Home needs the app's ADB connection. If the car resets it after a crash or cold boot, SharkOS-CE puts it back while this switch is on.", 14, color = C.Text2, maxLines = 4)
         }
 
         if (part == 1) Panel(Modifier.fillMaxWidth(), spacing = 10.dp) {

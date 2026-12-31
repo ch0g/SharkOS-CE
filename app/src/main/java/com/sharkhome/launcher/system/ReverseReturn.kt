@@ -87,7 +87,12 @@ object ReverseReturn {
             // BYD's camera can cover the app a moment before the gear reading changes.
             armed = resumed || now - pausedAt < 5000
             watchUntil = 0L
-            if (armed) { Log.e(TAG, "reverse return: in R with SharkOS-CE showing; will come back after the camera closes"); ensureUsageAccess(ctx) }
+            if (armed) {
+                val trailer = c.vehicle.readings.value["trailer.mode"]?.raw
+                Log.e(TAG, "reverse return: in R with SharkOS-CE showing; will come back after the camera closes; trailer.mode=$trailer")
+                Log.i("SharkStartup", "reverse-return armed gear=R trailer.mode=$trailer resumed=$resumed")
+                ensureUsageAccess(ctx)
+            }
         }
         if (gear != null && gear != 2 && lastGear == 2 && armed) watchUntil = now + WATCH_MS
         lastGear = gear ?: lastGear
@@ -102,6 +107,7 @@ object ReverseReturn {
             fg in CAMERA_APPS -> return              // BYD's camera still up (it may show the front camera in D)
             else -> {
                 Log.e(TAG, "reverse return: $fg came up after the camera; bringing SharkOS-CE back")
+                Log.i("SharkStartup", "reverse-return bringing SharkOS-CE back; foreground=$fg trailer.mode=${c.vehicle.readings.value["trailer.mode"]?.raw}")
                 ctx.startActivity(Intent(ctx, MainActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
                 watchUntil = 0L; armed = false

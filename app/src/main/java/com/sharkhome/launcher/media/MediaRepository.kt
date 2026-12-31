@@ -120,6 +120,9 @@ class MediaRepository(private val ctx: Context, private val scope: CoroutineScop
     private val touchMethods = java.util.concurrent.ConcurrentHashMap<Class<*>, java.lang.reflect.Method>()
     private val projPolling = java.util.concurrent.atomic.AtomicBoolean(false)
     private val cpParseLock = Any()
+    private val cpSyncLock = Any()
+    /** Set by [stop]; reconnect timers must not bind ThunderSoft services after shutdown. */
+    @Volatile private var projectionReleased = false
 
     private fun sendTouchAsync(tag: String, mgr: Any, iface: Class<*>, event: MotionEvent, viewWidth: Int, viewHeight: Int, fitInside: Boolean) {
         // Moves are only ever the latest finger position, so skipping some when the car side is slow costs nothing; down, up
@@ -259,14 +262,27 @@ class MediaRepository(private val ctx: Context, private val scope: CoroutineScop
     private var cpMgrIface: Class<*>? = null
     private var cpNowPlayingProxy: Any? = null
     private var cpNowPlayingListenerClass: Class<*>? = null
+    private var cpStateProxy: Any? = null
+    private var cpStateListenerClass: Class<*>? = null
+    private var cpRouteProxy: Any? = null
+    private var cpRouteListenerClass: Class<*>? = null
+    private var cpNowPlayingRegistered = false
+    private var cpStateRegistered = false
+    private var cpRouteRegistered = false
     private var cpInitRetryAt = 0L
-    private var cpInitBackoffMs = 2_000L
+    private var cpInitBackoffMs = CarPlayNowPlayingLogic.INIT_BACKOFF_START_MS
     private val cpInitLock = Any()
     private var cpDisconnectMisses = 0
+    private var cpStateCleared = false
     private var cpServiceConnected = false
-    private var cpServiceInitAttempted = false
     private var cpServiceMgr: Any? = null
     private var cpServiceIface: Class<*>? = null
+    private var cpSvcListenerProxy: Any? = null
+    private var cpSvcListenerClass: Class<*>? = null
+    private var cpSvcListenerRegistered = false
+    private var cpSvcInitRetryAt = 0L
+    private var cpSvcInitBackoffMs = CarPlayNowPlayingLogic.INIT_BACKOFF_START_MS
+    private val cpSvcInitLock = Any()
     private var cpServiceMgrConnected = false
         set(v) {
             field = v
@@ -276,6 +292,13 @@ class MediaRepository(private val ctx: Context, private val scope: CoroutineScop
     private var cpAttachedCluster = false
     private var cpAttachedWidth = 0
     private var cpAttachedHeight = 0
+    /** Last Map widget surface the UI asked for, so a reconnect or session start can attach again. */
+    private var cpWantedSurface: Surface? = null
+    private var cpWantedCluster = false
+    private var cpWantedWidth = 0
+    private var cpWantedHeight = 0
+    /** After Map Only (cluster) yields no frames, attach the main CarPlay surface instead. */
+    @Volatile private var cpClusterFallbackMain = false
     @Volatile private var cpConnected = false
     @Volatile private var cpPlaying = false
     @Volatile private var cpMediaFocus = false
@@ -302,6 +325,7 @@ class MediaRepository(private val ctx: Context, private val scope: CoroutineScop
 
     /** Safe to call repeatedly (e.g. on every resume) — picks up access granted in Settings or directly. */
     fun start() {
+        projectionReleased = false
         initProjectionServices()
         if (aaLink == null) aaLink = runCatching { AaMediaLink(ctx) { mergeAaLink(it) } }.getOrNull()
 
@@ -363,11 +387,13 @@ class MediaRepository(private val ctx: Context, private val scope: CoroutineScop
                 .onFailure { Log.w(TAG, "initAndroidAutoService failed: ${unwrapError(it)}") }
         }
         maybeInitCarPlay(force = true)
-        if (!cpServiceInitAttempted) {
-            cpServiceInitAttempted = true
-            runCatching { initCarPlayService() }
-                .onFailure { Log.e(TAG, "initCarPlayService failed: ${unwrapError(it)}") }
-        }
+        maybeInitCarPlayService(force = true)
+    }
+
+    /** Drop ThunderSoft reconnects when the launcher process is shutting down. */
+    fun stop() {
+        projectionReleased = true
+        Log.i(TAG, "CarPlay/AA projection bridges released")
     }
 
     private fun unwrapError(t: Throwable): String {
@@ -758,6 +784,7 @@ class MediaRepository(private val ctx: Context, private val scope: CoroutineScop
     fun clearProjectionError() {
         _aaProjectionError.value = null
         _cpProjectionError.value = null
+        cpClusterFallbackMain = false
     }
 
     private fun formatAaDistance(distanceMeters: Int, displayDistanceE3: Int, unit: Int): String {
@@ -1106,6 +1133,7 @@ class MediaRepository(private val ctx: Context, private val scope: CoroutineScop
     }
 
     private fun initCarPlay() {
+        if (projectionReleased) return
         val cl = getTsClassLoader("com.ts.carplay") ?: return
         val providerClass = cl.loadClass("com.ts.car.core.ServiceProvider")
         val connListenerClass = cl.loadClass("ts.car.service.IServiceConnectionListener")
@@ -1113,27 +1141,28 @@ class MediaRepository(private val ctx: Context, private val scope: CoroutineScop
         val stateListenerClass = cl.loadClass("ts.car.service.carplay.ICarPlayStateListener")
         val nowPlayingListenerClass = cl.loadClass("ts.car.service.carplay.INowPlayingListener")
         cpNowPlayingListenerClass = nowPlayingListenerClass
+        cpStateListenerClass = stateListenerClass
         val routeGuidanceListenerClass = runCatching { cl.loadClass("ts.car.service.carplay.IRouteGuidanceListener") }.getOrNull()
+        cpRouteListenerClass = routeGuidanceListenerClass
 
         val mgr = providerClass.getMethod("get", Class::class.java, Context::class.java)
             .invoke(null, cpMgrClass, ctx.applicationContext) ?: return
         cpManager = mgr
         cpMgrIface = cpMgrClass
         val gen = ++cpGen // listeners from an earlier init go quiet
+        cpNowPlayingRegistered = false
+        cpStateRegistered = false
+        cpRouteRegistered = false
 
         val npProxy = safeProxy(cl, nowPlayingListenerClass, { gen == cpGen }) { methodName, args ->
             if (methodName == "onNowPlayingInfoChanged" || methodName == "onArtworkUpdate") {
                 val info = args?.getOrNull(0)
                 // This callback already arrives on a binder thread: do the reflection and artwork decode here, not on main.
-                synchronized(cpParseLock) { parseCpNowPlaying(info) }
+                synchronized(cpParseLock) { parseCpNowPlaying(methodName, info) }
                 main.post { update() }
             }
         }
         cpNowPlayingProxy = npProxy
-
-        fun registerNowPlaying() {
-            registerCpNowPlayingListener()
-        }
 
         // ICarPlayStateListener on this firmware (ts-platform-library.jar): onSessionStateChanged(int),
         // onSessionConnectStateChanged(int, boolean, String), onCarPlaySessionConnectStateChanged(int, boolean,
@@ -1146,20 +1175,24 @@ class MediaRepository(private val ctx: Context, private val scope: CoroutineScop
                     // Connection is decided by syncCarPlayState (debounced), so a single status dip cannot blank the card.
                     val was = cpConnected
                     syncCarPlayState()
-                    Log.w(TAG, "CarPlay $methodName(${args?.joinToString()}) -> cpConnected=$cpConnected")
-                    if (cpConnected && !was) registerNowPlaying()
+                    Log.i(TAG, "CarPlay $methodName(${args?.joinToString()}) -> cpConnected=$cpConnected")
+                    if (cpConnected && !was) {
+                        registerCpNowPlayingListener(force = true)
+                        reattachWantedCarPlaySurface("session-connected")
+                    }
                     main.post { update() }
                 }
                 "onCarPlayMediaFocusStateChanged" -> {
                     val focus = args?.getOrNull(0) as? Boolean ?: false
                     main.post {
                         cpMediaFocus = focus
-                        Log.w(TAG, "CarPlay media focus=$focus")
+                        Log.i(TAG, "CarPlay media focus=$focus")
                         update()
                     }
                 }
             }
         }
+        cpStateProxy = stateProxy
 
         val routeProxy = routeGuidanceListenerClass?.let { cls ->
             safeProxy(cl, cls, { gen == cpGen }) { methodName, args ->
@@ -1169,23 +1202,15 @@ class MediaRepository(private val ctx: Context, private val scope: CoroutineScop
                 }
             }
         }
+        cpRouteProxy = routeProxy
 
         fun registerCpCallbacks() {
-            val activeMgr = cpManager ?: return
-            runCatching {
-                cpMgrClass.getMethod("registerCarPlayStateListener", stateListenerClass)
-                    .invoke(activeMgr, stateProxy)
-            }.onFailure { Log.w(TAG, "registerCarPlayStateListener failed: ${unwrapError(it)}") }
-            if (routeGuidanceListenerClass != null && routeProxy != null) {
-                runCatching {
-                    cpMgrClass.getMethod("registerRouteGuidanceListener", routeGuidanceListenerClass)
-                        .invoke(activeMgr, routeProxy)
-                }.onFailure { Log.w(TAG, "registerRouteGuidanceListener failed: ${unwrapError(it)}") }
-            }
+            registerCpStateListener(force = true)
+            registerCpRouteListener(force = true)
             // Always listen for now-playing: the session usually starts long after this service connects.
-            registerNowPlaying()
+            registerCpNowPlayingListener(force = true)
             syncCarPlayState()
-            Log.w(TAG, "CarPlay bridge connected, cpConnected=$cpConnected")
+            Log.i(TAG, "CarPlay bridge connected, cpConnected=$cpConnected")
         }
 
         val connProxy = safeProxy(cl, connListenerClass, { gen == cpGen }) { methodName, args ->
@@ -1196,28 +1221,23 @@ class MediaRepository(private val ctx: Context, private val scope: CoroutineScop
                         cpManager = connectedService
                     }
                     cpServiceConnected = true
+                    cpInitBackoffMs = CarPlayNowPlayingLogic.resetBackoffMs()
+                    Log.i(TAG, "ICarPlayAppManager connected")
                     registerCpCallbacks()
                     main.post { update() }
                 }
                 "onServiceDisconnected" -> {
-                    cpServiceConnected = false
-                    main.post {
-                        cpConnected = false
-                        cpDisconnectMisses = 0
-                        clearCpState()
-                        update()
-                    }
-                    main.postDelayed({
-                        if (!cpServiceConnected) {
-                            maybeInitCarPlay(force = true)
-                        }
-                    }, 2000L)
+                    Log.w(TAG, "ICarPlayAppManager disconnected")
+                    dropCarPlayAppBridge()
+                    main.post { update() }
+                    scheduleCarPlayAppReconnect()
                 }
             }
         }
 
         swapConnListener(cpMgrClass, connListenerClass, mgr, cpConnProxy, connProxy)
         cpConnProxy = connProxy
+        Log.i(TAG, "ICarPlayAppManager bind requested")
     }
 
     /**
@@ -1226,26 +1246,34 @@ class MediaRepository(private val ctx: Context, private val scope: CoroutineScop
      * and ICarPlayServiceListener.onRequestVideoFocusChanged(int).
      */
     private fun initCarPlayService() {
+        if (projectionReleased) return
         val cl = getTsClassLoader("com.ts.carplay") ?: return
         val providerClass = cl.loadClass("com.ts.car.core.ServiceProvider")
         val connListenerClass = cl.loadClass("ts.car.service.IServiceConnectionListener")
         val svcMgrClass = cl.loadClass("ts.car.service.carplay.ICarPlayServiceManager")
         val svcListenerClass = runCatching { cl.loadClass("ts.car.service.carplay.ICarPlayServiceListener") }.getOrNull()
+        cpSvcListenerClass = svcListenerClass
 
         val mgr = providerClass.getMethod("get", Class::class.java, Context::class.java)
             .invoke(null, svcMgrClass, ctx.applicationContext) ?: return
         cpServiceMgr = mgr
         cpServiceIface = svcMgrClass
         val gen = ++cpSvcGen
+        cpSvcListenerRegistered = false
 
         val svcListenerProxy = svcListenerClass?.let { cls ->
             safeProxy(cl, cls, { gen == cpSvcGen }) { methodName, args ->
                 if (methodName == "onRequestVideoFocusChanged") {
                     val focus = (args?.getOrNull(0) as? Number)?.toInt() ?: 0
-                    main.post { _cpVideoFocus.value = focus }
+                    Log.i(TAG, "CarPlay video focus=$focus (0=CarPlay, 1=native, 2=native home)")
+                    main.post {
+                        _cpVideoFocus.value = focus
+                        reattachWantedCarPlaySurface("video-focus-$focus")
+                    }
                 }
             }
         }
+        cpSvcListenerProxy = svcListenerProxy
 
         val connProxy = safeProxy(cl, connListenerClass, { gen == cpSvcGen }) { methodName, args ->
             when (methodName) {
@@ -1255,30 +1283,23 @@ class MediaRepository(private val ctx: Context, private val scope: CoroutineScop
                         cpServiceMgr = connectedService
                     }
                     cpServiceMgrConnected = true
+                    cpSvcInitBackoffMs = CarPlayNowPlayingLogic.resetBackoffMs()
                     _cpProjectionError.value = null
-                    Log.e(TAG, "ICarPlayServiceManager connected")
-                    val activeMgr = cpServiceMgr
-                    if (activeMgr != null && svcListenerClass != null && svcListenerProxy != null) {
-                        runCatching {
-                            svcMgrClass.getMethod("registerCarPlayServiceListener", svcListenerClass)
-                                .invoke(activeMgr, svcListenerProxy)
-                        }.onFailure { Log.e(TAG, "registerCarPlayServiceListener failed: ${unwrapError(it)}") }
-                    }
+                    Log.i(TAG, "ICarPlayServiceManager connected")
+                    registerCpServiceListener(force = true)
+                    reattachWantedCarPlaySurface("service-connected")
                 }
                 "onServiceDisconnected" -> {
-                    cpServiceMgrConnected = false
-                    clearCpAttachedSurfaceState()
-                    main.postDelayed({
-                        if (!cpServiceMgrConnected) {
-                            runCatching { initCarPlayService() }
-                        }
-                    }, 2000L)
+                    Log.w(TAG, "ICarPlayServiceManager disconnected")
+                    dropCarPlayServiceBridge()
+                    scheduleCarPlayServiceReconnect()
                 }
             }
         }
 
         swapConnListener(svcMgrClass, connListenerClass, mgr, cpSvcConnProxy, connProxy)
         cpSvcConnProxy = connProxy
+        Log.i(TAG, "ICarPlayServiceManager bind requested")
     }
 
     @Synchronized
@@ -1301,53 +1322,101 @@ class MediaRepository(private val ctx: Context, private val scope: CoroutineScop
         useCluster: Boolean = false,
         force: Boolean = false,
     ): Boolean {
-        if (!cpServiceMgrConnected) return false
-        val mgr = cpServiceMgr ?: return false
+        cpWantedSurface = surface
+        cpWantedCluster = useCluster
+        cpWantedWidth = width
+        cpWantedHeight = height
+        if (!cpServiceMgrConnected) {
+            val err = "CarPlay video service not connected"
+            Log.w(TAG, "attachCarPlaySurface skipped: $err")
+            _cpProjectionError.value = err
+            return false
+        }
+        val mgr = cpServiceMgr
+        if (mgr == null) {
+            val err = "CarPlay video service missing"
+            Log.w(TAG, "attachCarPlaySurface skipped: $err")
+            _cpProjectionError.value = err
+            return false
+        }
         val iface = cpServiceIface ?: mgr.javaClass
-        if (!surface.isValid || width <= 0 || height <= 0) return false
-        if (!force && cpAttachedSurface === surface && cpAttachedCluster == useCluster && cpAttachedWidth == width && cpAttachedHeight == height) {
+        if (!surface.isValid || width <= 0 || height <= 0) {
+            val err = "CarPlay surface invalid (${width}x$height valid=${surface.isValid})"
+            Log.w(TAG, "attachCarPlaySurface skipped: $err")
+            _cpProjectionError.value = err
+            return false
+        }
+        val cluster = useCluster && !cpClusterFallbackMain
+        if (!force && cpAttachedSurface === surface && cpAttachedCluster == cluster && cpAttachedWidth == width && cpAttachedHeight == height) {
             return true
         }
         return runCatching {
-            if (cpAttachedSurface != null && (cpAttachedCluster != useCluster || force)) {
+            if (cpAttachedSurface != null && (cpAttachedCluster != cluster || force)) {
                 detachCarPlaySurface(useCluster = cpAttachedCluster)
             }
-            val screenType = if (useCluster) 1 else 0
-            Log.e(TAG, "CP setSurface(screenType=$screenType, ${width}x$height, force=$force)")
+            val screenType = if (cluster) 1 else 0
+            Log.i(TAG, "CP setSurface(screenType=$screenType, ${width}x$height, force=$force, clusterWanted=$useCluster, fallbackMain=$cpClusterFallbackMain, videoFocus=${_cpVideoFocus.value})")
             val twoArg = runCatching {
                 iface.getMethod("setSurface", Surface::class.java, Int::class.javaPrimitiveType)
             }.getOrNull()
             if (twoArg != null) {
                 twoArg.invoke(mgr, surface, screenType)
             } else {
+                Log.w(TAG, "ICarPlayServiceManager.setSurface(Surface, int) missing; trying setSurface(Surface)")
                 iface.getMethod("setSurface", Surface::class.java).invoke(mgr, surface)
             }
             cpAttachedSurface = surface
-            cpAttachedCluster = useCluster
+            cpAttachedCluster = cluster
             cpAttachedWidth = width
             cpAttachedHeight = height
             _cpProjectionError.value = null
+            // Ask CarPlay to show maps (1) or the normal UI (0). Documented on this firmware; logged if the call is absent.
+            requestCarPlayUi(if (cluster) 1 else 0)
+            Log.i(TAG, "attachCarPlaySurface ok screenType=$screenType ${width}x$height")
             true
         }.getOrElse {
             val err = unwrapError(it)
-            Log.e(TAG, "attachCarPlaySurface(cluster=$useCluster, ${width}x$height) failed: $err")
+            Log.w(TAG, "attachCarPlaySurface(cluster=$useCluster, ${width}x$height) failed: $err")
             _cpProjectionError.value = err
             false
         }
     }
 
+    /**
+     * Map Only uses CarPlay screenType 1. If that stream never produces frames, retry the main
+     * surface so the widget is not left blank behind a green CP badge.
+     */
+    @Synchronized
+    fun fallbackCarPlayClusterToMain(reason: String) {
+        if (cpClusterFallbackMain) return
+        cpClusterFallbackMain = true
+        Log.w(TAG, "CarPlay cluster surface produced no frames ($reason); retrying main screenType=0")
+        reattachWantedCarPlaySurface("cluster-fallback")
+    }
+
+    /** Called by the Map widget when CarPlay frames never arrive after attach retries. */
+    fun reportCarPlayVideoStall(reason: String) {
+        val err = "CarPlay video blank ($reason, focus=${_cpVideoFocus.value}, attached=${cpAttachedSurface != null})"
+        Log.w(TAG, err)
+        if (_cpProjectionError.value == null) _cpProjectionError.value = err
+    }
+
     /** Releases the Map widget's CarPlay [Surface] so full-screen CarPlayDisplayActivity can reclaim it cleanly. */
     @Synchronized
     fun detachCarPlaySurface(surface: Surface? = null, useCluster: Boolean? = null) {
-        val current = cpAttachedSurface ?: return
-        if (surface != null && current !== surface) return
+        val current = cpAttachedSurface
+        if (surface != null && current != null && current !== surface) return
+        if (current == null) {
+            if (surface == null || cpWantedSurface === surface) cpWantedSurface = null
+            return
+        }
         val mgr = cpServiceMgr
         val iface = cpServiceIface ?: mgr?.javaClass
         val cluster = useCluster ?: cpAttachedCluster
         if (cpServiceMgrConnected && mgr != null && iface != null) {
             runCatching {
                 val screenType = if (cluster) 1 else 0
-                Log.e(TAG, "CP setSurface(null, screenType=$screenType)")
+                Log.i(TAG, "CP setSurface(null, screenType=$screenType)")
                 val twoArg = runCatching {
                     iface.getMethod("setSurface", Surface::class.java, Int::class.javaPrimitiveType)
                 }.getOrNull()
@@ -1356,11 +1425,16 @@ class MediaRepository(private val ctx: Context, private val scope: CoroutineScop
                 } else {
                     iface.getMethod("setSurface", Surface::class.java).invoke(mgr, null)
                 }
-            }.onFailure { Log.e(TAG, "detachCarPlaySurface(cluster=$cluster) failed: ${unwrapError(it)}") }
+            }.onFailure { Log.w(TAG, "detachCarPlaySurface(cluster=$cluster) failed: ${unwrapError(it)}") }
+        } else {
+            Log.i(TAG, "detachCarPlaySurface skipped IPC (connected=$cpServiceMgrConnected)")
         }
         cpAttachedSurface = null
         cpAttachedWidth = 0
         cpAttachedHeight = 0
+        if (surface == null || cpWantedSurface === surface) {
+            cpWantedSurface = null
+        }
     }
 
     /** Forwards touch gestures on the Map widget's CarPlay projection surface into CarPlay. */
@@ -1394,40 +1468,277 @@ class MediaRepository(private val ctx: Context, private val scope: CoroutineScop
     }
 
     private fun maybeInitCarPlay(force: Boolean = false) {
-        if (cpManager != null) return
+        val now = SystemClock.elapsedRealtime()
+        val waitingForConnect = cpManager != null && !cpServiceConnected
+        if (waitingForConnect && now < cpInitRetryAt && !force) return
+        if (!CarPlayNowPlayingLogic.shouldAttemptReconnect(
+                released = projectionReleased,
+                bridgeConnected = cpServiceConnected,
+                nowMs = now,
+                retryAtMs = if (waitingForConnect) 0L else cpInitRetryAt,
+                force = force || waitingForConnect && now >= cpInitRetryAt,
+            )
+        ) {
+            return
+        }
         synchronized(cpInitLock) {
-            if (cpManager != null) return
-            val now = SystemClock.elapsedRealtime()
-            if (!force && now < cpInitRetryAt) return
-            cpInitRetryAt = now + cpInitBackoffMs
+            val lockedNow = SystemClock.elapsedRealtime()
+            if (projectionReleased || cpServiceConnected) return
+            if (cpManager != null && lockedNow < cpInitRetryAt && !force) return
+            if (cpManager != null && !cpServiceConnected && lockedNow >= cpInitRetryAt) {
+                Log.w(TAG, "ICarPlayAppManager bind timed out; dropping stale manager")
+                dropCarPlayAppBridge()
+            }
+            if (!CarPlayNowPlayingLogic.shouldAttemptReconnect(
+                    released = projectionReleased,
+                    bridgeConnected = cpServiceConnected || cpManager != null,
+                    nowMs = lockedNow,
+                    retryAtMs = cpInitRetryAt,
+                    force = force,
+                )
+            ) {
+                return
+            }
+            cpInitRetryAt = lockedNow + cpInitBackoffMs
             runCatching { initCarPlay() }
                 .onFailure { Log.w(TAG, "initCarPlay failed: ${unwrapError(it)}") }
             if (cpManager != null) {
-                cpInitBackoffMs = 2_000L
+                cpInitBackoffMs = CarPlayNowPlayingLogic.resetBackoffMs()
             } else {
                 Log.w(TAG, "CarPlay bridge not ready; retrying in ${cpInitBackoffMs}ms")
-                cpInitBackoffMs = (cpInitBackoffMs * 2).coerceAtMost(30_000L)
+                cpInitBackoffMs = CarPlayNowPlayingLogic.nextBackoffMs(cpInitBackoffMs)
             }
         }
     }
 
-    private fun registerCpNowPlayingListener() {
+    private fun maybeInitCarPlayService(force: Boolean = false) {
+        val now = SystemClock.elapsedRealtime()
+        val waitingForConnect = cpServiceMgr != null && !cpServiceMgrConnected
+        if (waitingForConnect && now < cpSvcInitRetryAt && !force) return
+        if (!CarPlayNowPlayingLogic.shouldAttemptReconnect(
+                released = projectionReleased,
+                bridgeConnected = cpServiceMgrConnected,
+                nowMs = now,
+                retryAtMs = if (waitingForConnect) 0L else cpSvcInitRetryAt,
+                force = force || waitingForConnect && now >= cpSvcInitRetryAt,
+            )
+        ) {
+            return
+        }
+        synchronized(cpSvcInitLock) {
+            val lockedNow = SystemClock.elapsedRealtime()
+            if (projectionReleased || cpServiceMgrConnected) return
+            if (cpServiceMgr != null && lockedNow < cpSvcInitRetryAt && !force) return
+            if (cpServiceMgr != null && !cpServiceMgrConnected && lockedNow >= cpSvcInitRetryAt) {
+                Log.w(TAG, "ICarPlayServiceManager bind timed out; dropping stale manager")
+                dropCarPlayServiceBridge()
+            }
+            if (!CarPlayNowPlayingLogic.shouldAttemptReconnect(
+                    released = projectionReleased,
+                    bridgeConnected = cpServiceMgrConnected || cpServiceMgr != null,
+                    nowMs = lockedNow,
+                    retryAtMs = cpSvcInitRetryAt,
+                    force = force,
+                )
+            ) {
+                return
+            }
+            cpSvcInitRetryAt = lockedNow + cpSvcInitBackoffMs
+            runCatching { initCarPlayService() }
+                .onFailure { Log.w(TAG, "initCarPlayService failed: ${unwrapError(it)}") }
+            if (cpServiceMgr != null) {
+                cpSvcInitBackoffMs = CarPlayNowPlayingLogic.resetBackoffMs()
+            } else {
+                Log.w(TAG, "CarPlay video bridge not ready; retrying in ${cpSvcInitBackoffMs}ms")
+                cpSvcInitBackoffMs = CarPlayNowPlayingLogic.nextBackoffMs(cpSvcInitBackoffMs)
+            }
+        }
+    }
+
+    private fun dropCarPlayAppBridge() {
+        cpServiceConnected = false
+        unregisterCpAppListeners()
+        cpManager = null
+        cpNowPlayingRegistered = false
+        cpStateRegistered = false
+        cpRouteRegistered = false
+        synchronized(cpParseLock) {
+            cpConnected = false
+            cpDisconnectMisses = 0
+            clearCpState()
+        }
+    }
+
+    private fun dropCarPlayServiceBridge() {
+        cpServiceMgrConnected = false
+        unregisterCpServiceListener()
+        cpServiceMgr = null
+        cpSvcListenerRegistered = false
+        clearCpAttachedSurfaceState()
+        _cpProjectionError.value = "CarPlay video service disconnected"
+    }
+
+    private fun scheduleCarPlayAppReconnect() {
+        if (projectionReleased) return
+        val delayMs = cpInitBackoffMs
+        cpInitBackoffMs = CarPlayNowPlayingLogic.nextBackoffMs(cpInitBackoffMs)
+        Log.i(TAG, "CarPlay app bridge reconnect in ${delayMs}ms")
+        main.postDelayed({
+            if (!projectionReleased && !cpServiceConnected) maybeInitCarPlay(force = true)
+        }, delayMs)
+    }
+
+    private fun scheduleCarPlayServiceReconnect() {
+        if (projectionReleased) return
+        val delayMs = cpSvcInitBackoffMs
+        cpSvcInitBackoffMs = CarPlayNowPlayingLogic.nextBackoffMs(cpSvcInitBackoffMs)
+        Log.i(TAG, "CarPlay video bridge reconnect in ${delayMs}ms")
+        main.postDelayed({
+            if (!projectionReleased && !cpServiceMgrConnected) maybeInitCarPlayService(force = true)
+        }, delayMs)
+    }
+
+    private fun unregisterListener(mgr: Any?, iface: Class<*>?, method: String, listenerClass: Class<*>?, proxy: Any?) {
+        if (mgr == null || iface == null || listenerClass == null || proxy == null) return
+        runCatching { iface.getMethod(method, listenerClass).invoke(mgr, proxy) }
+            .onFailure { Log.i(TAG, "$method unavailable or failed: ${unwrapError(it)}") }
+    }
+
+    private fun unregisterCpAppListeners() {
+        val mgr = cpManager
+        val iface = cpMgrIface ?: mgr?.javaClass
+        unregisterListener(mgr, iface, "unregisterNowPlayingListener", cpNowPlayingListenerClass, cpNowPlayingProxy)
+        unregisterListener(mgr, iface, "unregisterCarPlayStateListener", cpStateListenerClass, cpStateProxy)
+        unregisterListener(mgr, iface, "unregisterRouteGuidanceListener", cpRouteListenerClass, cpRouteProxy)
+    }
+
+    private fun unregisterCpServiceListener() {
+        val mgr = cpServiceMgr
+        val iface = cpServiceIface ?: mgr?.javaClass
+        unregisterListener(mgr, iface, "unregisterCarPlayServiceListener", cpSvcListenerClass, cpSvcListenerProxy)
+    }
+
+    private fun registerCpNowPlayingListener(force: Boolean = false) {
+        if (cpNowPlayingRegistered && !force) return
         val activeMgr = cpManager ?: return
         val proxy = cpNowPlayingProxy ?: return
         val listenerClass = cpNowPlayingListenerClass ?: return
-        runCatching {
-            (cpMgrIface ?: activeMgr.javaClass)
-                .getMethod("registerNowPlayingListener", listenerClass)
-                .invoke(activeMgr, proxy)
-        }.onFailure { Log.w(TAG, "registerNowPlayingListener failed: ${unwrapError(it)}") }
+        val iface = cpMgrIface ?: activeMgr.javaClass
+        if (force && cpNowPlayingRegistered) {
+            unregisterListener(activeMgr, iface, "unregisterNowPlayingListener", listenerClass, proxy)
+            cpNowPlayingRegistered = false
+        }
+        val ok = runCatching {
+            iface.getMethod("registerNowPlayingListener", listenerClass).invoke(activeMgr, proxy)
+        }.onFailure { Log.w(TAG, "registerNowPlayingListener failed: ${unwrapError(it)}") }.isSuccess
+        cpNowPlayingRegistered = ok
+        if (ok) Log.i(TAG, "registerNowPlayingListener ok")
+    }
+
+    private fun registerCpStateListener(force: Boolean = false) {
+        if (cpStateRegistered && !force) return
+        val activeMgr = cpManager ?: return
+        val proxy = cpStateProxy ?: return
+        val listenerClass = cpStateListenerClass ?: return
+        val iface = cpMgrIface ?: activeMgr.javaClass
+        if (force && cpStateRegistered) {
+            unregisterListener(activeMgr, iface, "unregisterCarPlayStateListener", listenerClass, proxy)
+            cpStateRegistered = false
+        }
+        val ok = runCatching {
+            iface.getMethod("registerCarPlayStateListener", listenerClass).invoke(activeMgr, proxy)
+        }.onFailure { Log.w(TAG, "registerCarPlayStateListener failed: ${unwrapError(it)}") }.isSuccess
+        cpStateRegistered = ok
+        if (ok) Log.i(TAG, "registerCarPlayStateListener ok")
+    }
+
+    private fun registerCpRouteListener(force: Boolean = false) {
+        if (cpRouteRegistered && !force) return
+        val activeMgr = cpManager ?: return
+        val proxy = cpRouteProxy ?: return
+        val listenerClass = cpRouteListenerClass ?: return
+        val iface = cpMgrIface ?: activeMgr.javaClass
+        if (force && cpRouteRegistered) {
+            unregisterListener(activeMgr, iface, "unregisterRouteGuidanceListener", listenerClass, proxy)
+            cpRouteRegistered = false
+        }
+        val ok = runCatching {
+            iface.getMethod("registerRouteGuidanceListener", listenerClass).invoke(activeMgr, proxy)
+        }.onFailure { Log.w(TAG, "registerRouteGuidanceListener failed: ${unwrapError(it)}") }.isSuccess
+        cpRouteRegistered = ok
+        if (ok) Log.i(TAG, "registerRouteGuidanceListener ok")
+    }
+
+    private fun registerCpServiceListener(force: Boolean = false) {
+        if (cpSvcListenerRegistered && !force) return
+        val activeMgr = cpServiceMgr ?: return
+        val proxy = cpSvcListenerProxy ?: return
+        val listenerClass = cpSvcListenerClass ?: return
+        val iface = cpServiceIface ?: activeMgr.javaClass
+        if (force && cpSvcListenerRegistered) {
+            unregisterListener(activeMgr, iface, "unregisterCarPlayServiceListener", listenerClass, proxy)
+            cpSvcListenerRegistered = false
+        }
+        val ok = runCatching {
+            iface.getMethod("registerCarPlayServiceListener", listenerClass).invoke(activeMgr, proxy)
+        }.onFailure { Log.w(TAG, "registerCarPlayServiceListener failed: ${unwrapError(it)}") }.isSuccess
+        cpSvcListenerRegistered = ok
+        if (ok) Log.i(TAG, "registerCarPlayServiceListener ok")
+    }
+
+    private fun retryCpListenerRegistration() {
+        if (cpServiceConnected) {
+            registerCpStateListener()
+            registerCpRouteListener()
+            registerCpNowPlayingListener()
+        }
+        if (cpServiceMgrConnected) registerCpServiceListener()
+    }
+
+    @Synchronized
+    private fun reattachWantedCarPlaySurface(reason: String) {
+        val surface = cpWantedSurface ?: return
+        if (!surface.isValid || cpWantedWidth <= 0 || cpWantedHeight <= 0) return
+        Log.i(TAG, "CarPlay reattach ($reason) ${cpWantedWidth}x${cpWantedHeight} cluster=$cpWantedCluster")
+        attachCarPlaySurface(surface, cpWantedWidth, cpWantedHeight, useCluster = cpWantedCluster, force = true)
+    }
+
+    /**
+     * Documented CarPlay UI request: 0 normal, 1 map. Tried on the video service first, then the app manager.
+     * Failure is logged; a missing method is not treated as an attach error.
+     */
+    private fun requestCarPlayUi(launchMode: Int) {
+        val svc = cpServiceMgr
+        if (cpServiceMgrConnected && svc != null) {
+            val ok = runCatching {
+                (cpServiceIface ?: svc.javaClass).getMethod("requestUi", Int::class.javaPrimitiveType).invoke(svc, launchMode)
+            }.onFailure { Log.i(TAG, "ICarPlayServiceManager.requestUi($launchMode) unavailable: ${unwrapError(it)}") }.isSuccess
+            if (ok) {
+                Log.i(TAG, "ICarPlayServiceManager.requestUi($launchMode) ok")
+                return
+            }
+        }
+        val app = cpManager
+        if (cpServiceConnected && app != null) {
+            runCatching {
+                (cpMgrIface ?: app.javaClass).getMethod("requestUi", Int::class.javaPrimitiveType).invoke(app, launchMode)
+            }.onSuccess { Log.i(TAG, "ICarPlayAppManager.requestUi($launchMode) ok") }
+                .onFailure { Log.i(TAG, "ICarPlayAppManager.requestUi($launchMode) unavailable: ${unwrapError(it)}") }
+        }
     }
 
     private fun refreshOnForeground() {
+        if (!projPolling.compareAndSet(false, true)) {
+            Log.i(TAG, "foreground media refresh skipped; projection poll already running")
+            return
+        }
         scope.launch(Dispatchers.IO) {
             try {
                 pollProjectionState()
             } catch (t: Throwable) {
                 Log.w(TAG, "foreground media refresh failed: ${unwrapError(t)}")
+            } finally {
+                projPolling.set(false)
             }
             main.post { update() }
         }
@@ -1435,31 +1746,41 @@ class MediaRepository(private val ctx: Context, private val scope: CoroutineScop
 
     private fun syncCarPlayState() {
         maybeInitCarPlay()
+        maybeInitCarPlayService()
+        retryCpListenerRegistration()
         if (!cpServiceConnected) return
         val mgr = cpManager ?: return
         val iface = cpMgrIface ?: mgr.javaClass
-        runCatching {
-            val status = (iface.getMethod("getCarPlaySessionStatus").invoke(mgr) as? Number)?.toInt() ?: 0
-            val reportedConnected = (status == 1 || status == 2)
-            val was = cpConnected
-            if (reportedConnected) {
-                cpDisconnectMisses = 0
-                cpConnected = true
-                if (!was) {
-                    Log.w(TAG, "CarPlay session status=$status cpConnected=true")
-                    // ICarPlayAppManager (BYD_SHARK6_REFERENCE.md) exposes registerNowPlayingListener and
-                    // getCarPlaySessionStatus; there is no getter for current now-playing metadata to seed on connect.
-                    registerCpNowPlayingListener()
+        synchronized(cpSyncLock) {
+            runCatching {
+                val status = (iface.getMethod("getCarPlaySessionStatus").invoke(mgr) as? Number)?.toInt() ?: 0
+                val reportedConnected = (status == 1 || status == 2)
+                val was = cpConnected
+                if (reportedConnected) {
+                    cpDisconnectMisses = 0
+                    cpStateCleared = false
+                    cpConnected = true
+                    if (!was) {
+                        Log.i(TAG, "CarPlay session status=$status cpConnected=true")
+                        // ICarPlayAppManager has no getter for current now-playing metadata to seed on connect.
+                        registerCpNowPlayingListener(force = true)
+                        reattachWantedCarPlaySurface("session-sync")
+                    }
+                } else {
+                    cpDisconnectMisses = CarPlayNowPlayingLogic.nextDisconnectMisses(false, cpDisconnectMisses)
+                    if (CarPlayNowPlayingLogic.shouldClearOnDisconnectPoll(
+                            reportedConnected = false,
+                            consecutiveMisses = cpDisconnectMisses,
+                            alreadyCleared = cpStateCleared,
+                        )
+                    ) {
+                        if (was) Log.i(TAG, "CarPlay session status=$status cpConnected=false")
+                        cpConnected = false
+                        synchronized(cpParseLock) { clearCpState() }
+                    }
                 }
-            } else {
-                cpDisconnectMisses = CarPlayNowPlayingLogic.nextDisconnectMisses(false, cpDisconnectMisses)
-                if (CarPlayNowPlayingLogic.shouldClearAfterMisses(cpDisconnectMisses)) {
-                    if (was) Log.w(TAG, "CarPlay session status=$status cpConnected=false")
-                    cpConnected = false
-                    clearCpState()
-                }
-            }
-        }.onFailure { Log.w(TAG, "getCarPlaySessionStatus failed: ${unwrapError(it)}") }
+            }.onFailure { Log.w(TAG, "getCarPlaySessionStatus failed: ${unwrapError(it)}") }
+        }
     }
 
     /** Forgets the last CarPlay track, so a stale title can't keep the CarPlay card up after the phone leaves. */
@@ -1471,17 +1792,21 @@ class MediaRepository(private val ctx: Context, private val scope: CoroutineScop
         cpAlbum = ""
         cpArt = null
         cpArtKey = ""
-        cpDisconnectMisses = 0
+        cpStateCleared = true
         cpDurationMs = 0L
         cpPositionMs = 0L
         cpPositionRealtime = 0L
         _cpNavInfo.value = null
         _cpVideoFocus.value = 0
         _cpProjectionError.value = null
+        cpClusterFallbackMain = false
     }
 
-    private fun parseCpNowPlaying(info: Any?) {
-        if (info == null) return
+    private fun parseCpNowPlaying(callback: String, info: Any?) {
+        if (info == null) {
+            Log.w(TAG, "CarPlay $callback with null payload")
+            return
+        }
         runCatching {
             val cls = info.javaClass
             val title = (runCatching { cls.getMethod("getMediaItemTitle").invoke(info) as? String }.getOrNull())
@@ -1492,16 +1817,29 @@ class MediaRepository(private val ctx: Context, private val scope: CoroutineScop
                 ?.trim().orEmpty()
             val durationMs = (runCatching { cls.getMethod("getMediaItemPlaybackDurationMs").invoke(info) as? Number }.getOrNull())
                 ?.toLong() ?: 0L
-            val elapsedMs = (runCatching { cls.getMethod("getPlaybackElapsedTimeMs").invoke(info) as? Number }.getOrNull())
-                ?.toLong() ?: 0L
-            val status = (runCatching { cls.getMethod("getPlaybackStatus").invoke(info) as? Number }.getOrNull())
-                ?.toInt() ?: 0
+            val elapsedResult = runCatching { cls.getMethod("getPlaybackElapsedTimeMs").invoke(info) as? Number }
+            val elapsedMs = elapsedResult.getOrNull()?.toLong() ?: 0L
+            val statusResult = runCatching { cls.getMethod("getPlaybackStatus").invoke(info) as? Number }
+            val statusValue = statusResult.getOrNull()?.toInt()
             val artBytes = runCatching { cls.getMethod("getArtworkData").invoke(info) as? ByteArray }.getOrNull()
             val artPath = runCatching { cls.getMethod("getArtworkPath").invoke(info) as? String }.getOrNull()
             val identityChanged = CarPlayNowPlayingLogic.trackIdentityChanged(
                 cpTitle, cpArtist, cpAlbum, title, artist, album,
             )
             val hasArtwork = (artBytes != null && artBytes.isNotEmpty()) || !artPath.isNullOrBlank()
+            val statusPresent = CarPlayNowPlayingLogic.playbackStatusPresent(
+                getterSucceeded = statusResult.isSuccess,
+                status = statusValue,
+                title = title,
+                artist = artist,
+                album = album,
+                durationMs = durationMs,
+                elapsedMs = elapsedMs,
+                hasArtwork = hasArtwork,
+            )
+            val previousElapsed = cpPositionMs
+            val positionAdvanced = elapsedResult.isSuccess &&
+                CarPlayNowPlayingLogic.positionAdvanced(previousElapsed, elapsedMs)
 
             if (title.isNotEmpty()) cpTitle = title
             cpArtist = when {
@@ -1511,12 +1849,18 @@ class MediaRepository(private val ctx: Context, private val scope: CoroutineScop
             }
             if (album.isNotEmpty()) cpAlbum = album
             if (durationMs > 0L) cpDurationMs = durationMs
-            if (elapsedMs >= 0L) {
+            if (elapsedMs >= 0L && elapsedResult.isSuccess) {
                 cpPositionMs = elapsedMs
                 cpPositionRealtime = SystemClock.elapsedRealtime()
             }
-            cpPlaying = (status == 1)
-            if (cpPlaying) cpConnected = true
+            cpPlaying = CarPlayNowPlayingLogic.playingAfterUpdate(
+                statusPresent = statusPresent,
+                status = statusValue ?: 0,
+                previousPlaying = cpPlaying,
+                trackChanged = identityChanged && title.isNotEmpty(),
+                positionAdvanced = positionAdvanced,
+            )
+            if (cpPlaying || title.isNotEmpty()) cpConnected = true
 
             val newArtKey = "$title|$artist|$album|${artBytes?.size ?: 0}|${artPath.orEmpty()}"
             if (newArtKey != cpArtKey || (identityChanged && !hasArtwork)) {
@@ -1530,6 +1874,10 @@ class MediaRepository(private val ctx: Context, private val scope: CoroutineScop
                 }
                 cpArt = CarPlayNowPlayingLogic.artworkAfterUpdate(identityChanged, hasArtwork, decoded, cpArt)
             }
+            Log.i(
+                TAG,
+                "CarPlay $callback title=${title.ifEmpty { cpTitle }} statusPresent=$statusPresent status=$statusValue playing=$cpPlaying pos=$elapsedMs art=$hasArtwork",
+            )
         }.onFailure { Log.w(TAG, "parseCpNowPlaying error: ${it.message}") }
     }
 
@@ -1770,18 +2118,16 @@ class MediaRepository(private val ctx: Context, private val scope: CoroutineScop
                 }
             }
             CP_PKG -> {
-                val previous = cpPlaying
-                val optimistic = !previous
-                cpPlaying = optimistic
-                update()
+                // HID 64 is a toggle. Keep the icon on the last known state until the next now-playing callback,
+                // so a missed callback cannot leave play/pause inverted.
+                val previous = CarPlayNowPlayingLogic.playingAfterToggleCommand(cpPlaying)
+                Log.i(TAG, "CarPlay play/pause toggle requested, icon stays playing=$previous until callback")
                 mediaWorker.execute {
-                    if (!sendCarPlayKey(64)) {
-                        main.post {
-                            if (cpPlaying == optimistic) {
-                                cpPlaying = previous
-                                update()
-                            }
-                        }
+                    val ok = sendCarPlayKey(64)
+                    if (ok) {
+                        registerCpNowPlayingListener(force = true)
+                    } else {
+                        Log.w(TAG, "CarPlay play/pause toggle failed; icon remains playing=$previous")
                     }
                 }
             }

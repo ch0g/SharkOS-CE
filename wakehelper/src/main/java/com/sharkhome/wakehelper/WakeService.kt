@@ -99,6 +99,13 @@ class WakeService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        if (!HelperControl.isEnabled(this)) {
+            Log.e(TAG, "helper start ignored; switched off")
+            startInForeground()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return
+        }
         startInForeground()
         val f = IntentFilter().apply {
             addAction(ACTION_BYD_POWER)
@@ -211,6 +218,10 @@ class WakeService : Service() {
         private const val ACTION_BYD_POWER = "com.byd.autoservice.ACTION_POWER"
 
         fun start(ctx: Context) {
+            if (!HelperControl.isEnabled(ctx)) {
+                Log.e(TAG, "helper start skipped; switched off")
+                return
+            }
             runCatching { ctx.startForegroundService(Intent(ctx, WakeService::class.java)) }
                 .onFailure { Log.e(TAG, "couldn't start helper", it) }
         }
@@ -223,4 +234,29 @@ class StartReceiver : BroadcastReceiver() {
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) = WakeService.start(context)
+}
+
+/** Always-enabled entry so SharkOS-CE can turn the helper on or off without ADB. */
+class ControlReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        when (intent.action) {
+            HelperControl.ACTION_SET -> {
+                val enabled = intent.getBooleanExtra(HelperControl.EXTRA_ENABLED, true)
+                HelperControl.setEnabled(context, enabled)
+                writeStatus(context)
+            }
+            HelperControl.ACTION_STATUS -> writeStatus(context)
+        }
+    }
+
+    private fun writeStatus(context: Context) {
+        val enabled = HelperControl.isEnabled(context)
+        setResultCode(if (enabled) 1 else 0)
+        setResultData(if (enabled) "on" else "off")
+        val extras = android.os.Bundle().apply {
+            putBoolean(HelperControl.EXTRA_SUPPORTED, true)
+            putBoolean(HelperControl.EXTRA_ENABLED, enabled)
+        }
+        setResultExtras(extras)
+    }
 }
