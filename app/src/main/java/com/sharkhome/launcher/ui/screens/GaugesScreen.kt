@@ -298,10 +298,7 @@ private fun tiltColor(angle: Float?, accent: Color): Color = if (angle != null &
 @Composable
 internal fun engineRpmValueLabel(def: GaugeDef, car: Car): String? {
     if (def.id != "engine_rpm") return null
-    val want = EngineRpmLook.wantsEv(
-        car.n("engine.rpm"),
-        car.n("vehicle.powerLevel"),
-    )
+    val want = EngineRpmLook.wantsEv(car.n("engine.rpm"))
     val debounce = remember { EvLabelDebounce() }
     var showEv by remember { mutableStateOf(debounce.update(want, android.os.SystemClock.elapsedRealtime())) }
     LaunchedEffect(want) {
@@ -311,7 +308,7 @@ internal fun engineRpmValueLabel(def: GaugeDef, car: Car): String? {
             delay(50)
         }
     }
-    return if (showEv && car.n("engine.rpm") != null) EngineRpmLook.EV_LABEL else null
+    return if (showEv) EngineRpmLook.EV_LABEL else null
 }
 
 /** The main dial: thin 270° arc with ticks, the reading in large light type, min/max under the arc. */

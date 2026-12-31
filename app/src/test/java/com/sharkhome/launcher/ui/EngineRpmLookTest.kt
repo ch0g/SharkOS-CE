@@ -8,52 +8,41 @@ import org.junit.jupiter.api.Test
 
 class EngineRpmLookTest {
     @Test
-    fun modeReadsKnownEvAndHybridAndTreatsOthersAsUnknown() {
-        assertEquals(EngineRpmLook.Mode.EV, EngineRpmLook.mode(1.0, "EV priority"))
-        assertEquals(EngineRpmLook.Mode.EV, EngineRpmLook.mode(1.0, null))
-        assertEquals(EngineRpmLook.Mode.HEV, EngineRpmLook.mode(2.0, "Hybrid"))
-        assertEquals(EngineRpmLook.Mode.HEV, EngineRpmLook.mode(2.0, null))
-        assertEquals(EngineRpmLook.Mode.UNKNOWN, EngineRpmLook.mode(null, null))
-        assertEquals(EngineRpmLook.Mode.UNKNOWN, EngineRpmLook.mode(3.0, null))
-        assertEquals(EngineRpmLook.Mode.UNKNOWN, EngineRpmLook.mode(3.0, "Mode 3"))
+    fun sentinel8191ShowsEvWithNeedleAtRest() {
+        assertTrue(EngineRpmLook.wantsEv(8191.0))
+        assertTrue(EngineRpmLook.wantsEv(EngineRpmLook.INVALID_RPM))
+        assertNull(EngineRpmLook.runningRpm(8191.0))
+        assertEquals(0.0, EngineRpmLook.needleRpm(8191.0))
     }
 
     @Test
-    fun rpmAboveZeroAlwaysShowsTheNumber() {
+    fun rawZeroIsHevEngineOffAndShowsZero() {
+        assertFalse(EngineRpmLook.wantsEv(0.0))
+        assertNull(EngineRpmLook.runningRpm(0.0))
+        assertEquals(0.0, EngineRpmLook.needleRpm(0.0))
+    }
+
+    @Test
+    fun runningRpmShowsTheNumber() {
         assertEquals(1800.0, EngineRpmLook.runningRpm(1800.0))
         assertEquals(1800.0, EngineRpmLook.needleRpm(1800.0))
-        assertFalse(EngineRpmLook.wantsEv(1800.0, 2.0))
-        assertFalse(EngineRpmLook.wantsEv(900.0, 2.0))
-        assertNull(EngineRpmLook.runningRpm(0.0))
-        assertNull(EngineRpmLook.runningRpm(8191.0))
-        assertEquals(0.0, EngineRpmLook.needleRpm(0.0))
-        assertEquals(0.0, EngineRpmLook.needleRpm(8191.0))
+        assertEquals(8000.0, EngineRpmLook.runningRpm(8000.0))
+        assertFalse(EngineRpmLook.wantsEv(1800.0))
+        assertFalse(EngineRpmLook.wantsEv(1.0))
+        assertFalse(EngineRpmLook.wantsEv(8000.0))
+    }
+
+    @Test
+    fun missingOrOtherOutOfRangeDoesNotShowEv() {
+        assertFalse(EngineRpmLook.wantsEv(null))
+        assertFalse(EngineRpmLook.wantsEv(8001.0))
+        assertFalse(EngineRpmLook.wantsEv(8190.0))
+        assertFalse(EngineRpmLook.wantsEv(-1.0))
         assertNull(EngineRpmLook.needleRpm(null))
-    }
-
-    @Test
-    fun rpmZeroShowsEvWhenTheCarIsOnIncludingUnknownMode() {
-        assertTrue(EngineRpmLook.wantsEv(0.0, 2.0))
-        assertTrue(EngineRpmLook.wantsEv(8191.0, 2.0))
-        assertTrue(EngineRpmLook.wantsEv(0.0, null))
-        // Brett's car reports powerMode raw 3; rpm 0 while on is still EV.
-        assertEquals(EngineRpmLook.Mode.UNKNOWN, EngineRpmLook.mode(3.0, "Mode 3"))
-        assertTrue(EngineRpmLook.wantsEv(0.0, 2.0))
-        assertEquals(EngineRpmLook.Mode.EV, EngineRpmLook.mode(1.0, "EV priority"))
-        assertEquals(EngineRpmLook.Mode.HEV, EngineRpmLook.mode(2.0, "Hybrid"))
-    }
-
-    @Test
-    fun showsZeroOnlyWhenCarIsClearlyOffOrRpmIsMissing() {
-        assertFalse(EngineRpmLook.wantsEv(0.0, 1.0))
-        assertFalse(EngineRpmLook.wantsEv(0.0, 0.0))
-        assertFalse(EngineRpmLook.wantsEv(8191.0, 1.0))
-        assertFalse(EngineRpmLook.wantsEv(null, 2.0))
-        assertFalse(EngineRpmLook.wantsEv(null, null))
-        assertTrue(EngineRpmLook.carOff(1.0))
-        assertTrue(EngineRpmLook.carOff(0.0))
-        assertFalse(EngineRpmLook.carOff(2.0))
-        assertFalse(EngineRpmLook.carOff(null))
+        assertNull(EngineRpmLook.runningRpm(null))
+        assertNull(EngineRpmLook.runningRpm(8001.0))
+        // Current gauge read maps a present out-of-range value to 0 for the needle.
+        assertEquals(0.0, EngineRpmLook.needleRpm(8001.0))
     }
 
     @Test
