@@ -588,6 +588,7 @@ internal fun MapCard(car: Car, speed: Double?, modifier: Modifier, hidden: Set<S
                         videoFocus = projVideoFocus,
                         isMoving = (speed ?: 0.0) > 2.0,
                         navPulse = projNavInfo?.hashCode() ?: projNavStatus,
+                        carPlayVideo = useCarPlay,
                         onAttach = { surface, w, h, cluster, force ->
                             if (useCarPlay) {
                                 c.media.attachCarPlaySurface(surface, w, h, useCluster = cluster, force = force)
@@ -606,6 +607,8 @@ internal fun MapCard(car: Car, speed: Double?, modifier: Modifier, hidden: Set<S
                             }
                         },
                         onTapCluster = { open(split = false) },
+                        onCarPlayClusterFallback = { reason -> c.media.fallbackCarPlayClusterToMain(reason) },
+                        onCarPlayStall = { reason -> c.media.reportCarPlayVideoStall(reason) },
                     )
                 }
             } else {
@@ -860,19 +863,25 @@ private fun AaVideoSurface(
     videoFocus: Int,
     isMoving: Boolean,
     navPulse: Int,
+    carPlayVideo: Boolean = false,
     onAttach: (Surface, Int, Int, Boolean, Boolean) -> Boolean,
     onDetach: (Surface?) -> Unit,
     onTouch: (MotionEvent, Int, Int) -> Unit,
     onTapCluster: () -> Unit,
+    onCarPlayClusterFallback: (String) -> Unit = {},
+    onCarPlayStall: (String) -> Unit = {},
 ) {
     val currentUseCluster by rememberUpdatedState(useCluster)
     val currentFitInside by rememberUpdatedState(fitInside)
     val currentIsResumed by rememberUpdatedState(isResumed)
     val currentIsMoving by rememberUpdatedState(isMoving)
+    val currentCarPlay by rememberUpdatedState(carPlayVideo)
     val currentOnAttach by rememberUpdatedState(onAttach)
     val currentOnDetach by rememberUpdatedState(onDetach)
     val currentOnTouch by rememberUpdatedState(onTouch)
     val currentOnTapCluster by rememberUpdatedState(onTapCluster)
+    val currentOnCarPlayClusterFallback by rememberUpdatedState(onCarPlayClusterFallback)
+    val currentOnCarPlayStall by rememberUpdatedState(onCarPlayStall)
 
     var textureViewRef by remember { mutableStateOf<TextureView?>(null) }
     var surfaceTextureRef by remember { mutableStateOf<SurfaceTexture?>(null) }
@@ -904,7 +913,7 @@ private fun AaVideoSurface(
         val (w, h) = surfaceSize
         if (!currentIsResumed || !tv.isAvailable || w <= 0 || h <= 0) return
         val now = android.os.SystemClock.elapsedRealtime()
-        android.util.Log.e("SharkMedia", "AA reattach ($reason): cluster=$currentUseCluster ${w}x$h frames=${frameState.frameCount}")
+        android.util.Log.i("SharkMedia", "${if (currentCarPlay) "CP" else "AA"} reattach ($reason): cluster=$currentUseCluster ${w}x$h frames=${frameState.frameCount}")
         val old = activeSurface
         currentOnDetach(old)
         old?.release()
@@ -929,7 +938,7 @@ private fun AaVideoSurface(
             if (frameState.attachedAt == 0L) {
                 frameState.attachedAt = android.os.SystemClock.elapsedRealtime()
             }
-            currentOnAttach(s, w, h, useCluster, false)
+            currentOnAttach(s, w, h, useCluster, currentCarPlay)
         }
     }
 
@@ -968,6 +977,19 @@ private fun AaVideoSurface(
                 initialStall -> reattachFresh("no-initial-frame")
                 drivingStall -> reattachFresh("driving-stall")
                 navStall -> reattachFresh("nav-stall")
+                currentCarPlay && frameState.frameCount == 0 && sinceAttach >= 4500L && frameState.stallRetries == 2 && currentUseCluster -> {
+                    currentOnCarPlayClusterFallback("no-initial-frame")
+                    frameState.stallRetries = 3
+                    frameState.attachedAt = now
+                }
+                currentCarPlay && frameState.frameCount == 0 && sinceAttach >= 4500L && frameState.stallRetries >= 2 && !currentUseCluster -> {
+                    currentOnCarPlayStall("no-initial-frame")
+                    frameState.stallRetries = 4
+                }
+                currentCarPlay && frameState.frameCount == 0 && sinceAttach >= 4500L && frameState.stallRetries == 3 -> {
+                    currentOnCarPlayStall("no-frames-after-main-fallback")
+                    frameState.stallRetries = 4
+                }
             }
         }
     }
@@ -993,6 +1015,10 @@ private fun AaVideoSurface(
                 surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                     override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
                         surfaceTextureRef = st
+                        if (currentCarPlay) {
+                            // CarPlay's decoder writes a 1920x1080 stream; a widget-sized buffer can stay blank.
+                            st.setDefaultBufferSize(1920, 1080)
+                        }
                         val s = Surface(st)
                         activeSurface?.release()
                         activeSurface = s
