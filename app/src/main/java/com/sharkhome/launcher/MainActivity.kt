@@ -93,6 +93,7 @@ class MainActivity : ComponentActivity() {
         applyImmersiveMode()
         handleRouteIntent(intent)
         val c = container
+        logRelaunch("onCreate")
         c.vehicle.uiVisible = true // before start(), so the first seconds poll at full speed
         c.vehicle.start()
         c.audio.initEq()
@@ -107,6 +108,7 @@ class MainActivity : ComponentActivity() {
         com.sharkhome.launcher.system.ReverseReturn.uiResumed(true)
         applyImmersiveMode()
         val c = container
+        logRelaunch("onResume")
         c.media.start()
         c.audio.refresh()
         c.motion.start()
@@ -116,6 +118,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        logRelaunch("onPause")
         com.sharkhome.launcher.system.ReverseReturn.uiResumed(false)
         super.onPause()
     }
@@ -123,6 +126,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         val c = container
+        logRelaunch("onStart")
         c.vehicle.uiVisible = true
         c.media.uiVisible = true
         c.homeAssistant.uiVisible = true
@@ -130,6 +134,7 @@ class MainActivity : ComponentActivity() {
 
     /** Not visible any more (another app is in front): stop GPS/sensors and the fast polling until we're back. */
     override fun onStop() {
+        logRelaunch("onStop")
         val c = container
         c.vehicle.uiVisible = false
         c.media.uiVisible = false
@@ -175,8 +180,20 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        logRelaunch("onNewIntent action=${intent.action} home=${intent.hasCategory(Intent.CATEGORY_HOME)}")
         if (intent.hasCategory(Intent.CATEGORY_HOME)) homePresses.value = homePresses.value + 1
         handleRouteIntent(intent)
+    }
+
+    /** Pins relaunch / towing issues: trailer mode, gear, reverse-return, and who is in front. */
+    private fun logRelaunch(where: String) {
+        val c = container
+        val trailer = c.vehicle.readings.value["trailer.mode"]
+        val gear = c.vehicle.readings.value["vehicle.gear"]
+        android.util.Log.i(
+            "SharkStartup",
+            "$where trailer=${trailer?.raw}/${trailer?.value} gear=${gear?.raw}/${gear?.value} reverseReturn=${com.sharkhome.launcher.system.ReverseReturn.enabled.value} finishing=$isFinishing",
+        )
     }
 
     companion object {
