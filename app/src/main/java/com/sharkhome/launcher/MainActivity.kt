@@ -112,6 +112,7 @@ class MainActivity : ComponentActivity() {
         c.motion.start()
         c.updater.checkIfStale()
         lifecycleScope.launch { c.apps.refresh() }
+        lifecycleScope.launch { com.sharkhome.launcher.system.HomeRole.heal(this@MainActivity, "resume") }
     }
 
     override fun onPause() {

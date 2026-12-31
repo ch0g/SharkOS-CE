@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.SystemClock
 import android.util.Log
+import kotlinx.coroutines.launch
 
 /**
  * Auto start. Runs quietly in the background from boot so that:
@@ -44,6 +45,7 @@ class StartupService : Service() {
                 // power_mode=false (car off) is handled by DashCamEngine's own receiver.
                 ACTION_BYD_POWER -> if (intent.getBooleanExtra("power_mode", false)) {
                     restore("wake")
+                    container.scope.launch { com.sharkhome.launcher.system.HomeRole.heal(this@StartupService, "byd-power") }
                     if (container.prefs.openOnStart) openShark()
                 }
             }
@@ -62,6 +64,7 @@ class StartupService : Service() {
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(wake, f, Context.RECEIVER_EXPORTED) else registerReceiver(wake, f)
         container.vehicle.start()
         startWakeHelper(this)
+        container.scope.launch { com.sharkhome.launcher.system.HomeRole.heal(this@StartupService, "startup-service") }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -74,6 +77,9 @@ class StartupService : Service() {
         // intent == null is Android restarting the service after a memory kill mid-drive: not a start-up, so the
         // driver's current settings are left alone.
         if (intent != null) restore(reason)
+        if (reason == "boot" || reason == "wake") {
+            container.scope.launch { com.sharkhome.launcher.system.HomeRole.heal(this@StartupService, "startup:$reason") }
+        }
         // Only a real boot, car wake, or an in-app self-update brings SharkOS-CE to the front.
         // Background restarts from Android/BYD memory management (or PC adb installs) leave the current app alone.
         if (reason == "update_reopen") {
@@ -140,6 +146,7 @@ class StartupService : Service() {
          * after the helper is installed, while Android still has it marked as stopped.
          */
         fun startWakeHelper(ctx: Context) {
+            // If the helper switched itself off, StartReceiver is disabled and this broadcast is dropped.
             val i = Intent("com.sharkhome.wakehelper.START")
                 .setClassName(HELPER_PKG, "com.sharkhome.wakehelper.StartReceiver")
                 .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
@@ -169,6 +176,7 @@ class BootReceiver : BroadcastReceiver() {
             isReplace -> "update"
             else -> "boot"
         }
+        context.container.scope.launch { com.sharkhome.launcher.system.HomeRole.heal(context, "boot:$action") }
         if (prefs.autoStart) {
             StartupService.start(context, reason) // the service brings SharkOS-CE to the front on boot/update_reopen
         } else if (reopenUpdate || (reason == "boot" && prefs.openOnStart)) {

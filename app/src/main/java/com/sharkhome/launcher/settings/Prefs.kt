@@ -352,6 +352,14 @@ class Prefs(ctx: Context) : com.sharkhome.launcher.homeassistant.HaTabStorage {
         get() = sp.getBoolean("openOnStart", true)
         set(v) = edit { putBoolean("openOnStart", v) }
 
+    val hasUseSharkAsHome: Boolean
+        get() = sp.contains("useSharkAsHome")
+
+    /** User wants SharkOS-CE as the default Home app. Survives BYD resetting the preferred activity. */
+    var useSharkAsHome: Boolean
+        get() = sp.getBoolean("useSharkAsHome", false)
+        set(v) = edit { putBoolean("useSharkAsHome", v) }
+
     /** Switch USB/wireless debugging straight back on when something turns it off (BYD's OTA app does on every restart). */
     var keepAdbOn: Boolean
         get() = sp.getBoolean("keepAdbOn", false)
