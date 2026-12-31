@@ -269,12 +269,12 @@ private fun LookStep(p: Prefs) {
         )
     }
     WizardRow("Weather icons") {
-        val modes = listOf("colour", "mono")
+        val modes = listOf("colour", "cyberpunk", "mono")
         LineSegmented(
-            listOf("Colour", "Mono"),
+            listOf("Colour", "Cyberpunk", "Mono"),
             modes.indexOf(p.weatherIcons).coerceAtLeast(0),
             { p.weatherIcons = modes[it] },
-            Modifier.width(420.dp),
+            Modifier.width(620.dp),
             height = 64.dp,
         )
     }

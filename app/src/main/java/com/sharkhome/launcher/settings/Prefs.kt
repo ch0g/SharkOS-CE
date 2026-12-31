@@ -220,7 +220,7 @@ class Prefs(ctx: Context) : com.sharkhome.launcher.homeassistant.HaTabStorage {
         set(v) = edit { putString("seatButtonStyle", com.sharkhome.launcher.ui.SeatLook.style(v)) }
 
     /**
-     * Weather icon colours: "colour" (amber sun, blue rain) or "mono" (the current accent).
+     * Weather icon colours: "colour" (amber sun, blue rain), "cyberpunk" (neon triad) or "mono" (greyscale).
      * Writes bump [changes], so the weather widget and forecast redraw through prefsTick().
      */
     var weatherIcons: String
