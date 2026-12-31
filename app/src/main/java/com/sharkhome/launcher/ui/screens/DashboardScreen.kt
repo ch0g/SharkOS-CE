@@ -1247,21 +1247,26 @@ private fun ClimateTile(t: TileSpec, modifier: Modifier) {
     }
 }
 
-/** Wheel heat, dual-zone Sync, driver-seat climate Seats, and Auto: the same buttons on the home card and the Climate page. */
+/** Climate is on unless the car reports power off. Same reading as the Climate page Turn on / Turn off button. */
+internal fun climatePowerOn(car: Car): Boolean = car.label("climate.power") != "off"
+
+/** Same write path as the Climate page Turn on / Turn off button. */
+internal fun setClimatePower(car: Car, on: Boolean) {
+    car.setLabel("climate.power", if (on) "on" else "off")
+}
+
+/**
+ * Home climate widget header: Sync, Seats, Auto, then On/Off.
+ * Matches the Climate page order after Wheel was removed: those three header buttons, then power at the end.
+ * The Climate page keeps its own Turn on / Turn off control and passes [includePower] = false so power is not duplicated.
+ */
 @Composable
-internal fun ClimateHeaderButtons(car: Car, height: Dp, textSize: Int) {
+internal fun ClimateHeaderButtons(car: Car, height: Dp, textSize: Int, includePower: Boolean = true) {
     prefsTick()
     val c = LocalContext.current.container
     val palette = c.prefs.seatColours
     val accent = LocalAccent.current
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        DButton(
-            "Wheel", { car.toggle("seat.steeringWheelHeat") }, minWidth = 64.dp, height = height, textSize = textSize,
-            selected = car.on("seat.steeringWheelHeat"),
-            selectedFill = ClimateLook.selectedFill(palette, "Wheel", accent),
-            selectedInk = ClimateLook.selectedInk(palette, "Wheel", accent),
-            hPad = 12.dp,
-        )
         DButton("Sync", {
             val next = !c.vehicle.isClimateSynced()
             c.prefs.climateSync = next
@@ -1287,6 +1292,18 @@ internal fun ClimateHeaderButtons(car: Car, height: Dp, textSize: Int) {
             selectedInk = ClimateLook.selectedInk(palette, "Auto", accent),
             hPad = 12.dp,
         )
+        if (includePower) {
+            val on = climatePowerOn(car)
+            DButton(
+                if (on) "On" else "Off",
+                { setClimatePower(car, !on) },
+                minWidth = 64.dp, height = height, textSize = textSize,
+                selected = on,
+                selectedFill = ClimateLook.selectedFill(palette, "Auto", accent),
+                selectedInk = ClimateLook.selectedInk(palette, "Auto", accent),
+                hPad = 12.dp,
+            )
+        }
     }
 }
 
