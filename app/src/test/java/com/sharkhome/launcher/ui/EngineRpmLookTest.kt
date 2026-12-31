@@ -22,8 +22,8 @@ class EngineRpmLookTest {
     fun rpmAboveZeroAlwaysShowsTheNumber() {
         assertEquals(1800.0, EngineRpmLook.runningRpm(1800.0))
         assertEquals(1800.0, EngineRpmLook.needleRpm(1800.0))
-        assertFalse(EngineRpmLook.wantsEv(1800.0, 1.0, "EV priority", 2.0))
-        assertFalse(EngineRpmLook.wantsEv(900.0, 2.0, "Hybrid", 2.0))
+        assertFalse(EngineRpmLook.wantsEv(1800.0, 2.0))
+        assertFalse(EngineRpmLook.wantsEv(900.0, 2.0))
         assertNull(EngineRpmLook.runningRpm(0.0))
         assertNull(EngineRpmLook.runningRpm(8191.0))
         assertEquals(0.0, EngineRpmLook.needleRpm(0.0))
@@ -32,25 +32,28 @@ class EngineRpmLookTest {
     }
 
     @Test
-    fun evWhenModeIsEvAndRpmIsZero() {
-        assertTrue(EngineRpmLook.wantsEv(0.0, 1.0, "EV priority", 2.0))
-        assertTrue(EngineRpmLook.wantsEv(8191.0, 1.0, "EV", 2.0))
-        assertTrue(EngineRpmLook.wantsEv(0.0, 1.0, null, null))
+    fun rpmZeroShowsEvWhenTheCarIsOnIncludingUnknownMode() {
+        assertTrue(EngineRpmLook.wantsEv(0.0, 2.0))
+        assertTrue(EngineRpmLook.wantsEv(8191.0, 2.0))
+        assertTrue(EngineRpmLook.wantsEv(0.0, null))
+        // Brett's car reports powerMode raw 3; rpm 0 while on is still EV.
+        assertEquals(EngineRpmLook.Mode.UNKNOWN, EngineRpmLook.mode(3.0, "Mode 3"))
+        assertTrue(EngineRpmLook.wantsEv(0.0, 2.0))
+        assertEquals(EngineRpmLook.Mode.EV, EngineRpmLook.mode(1.0, "EV priority"))
+        assertEquals(EngineRpmLook.Mode.HEV, EngineRpmLook.mode(2.0, "Hybrid"))
     }
 
     @Test
-    fun hybridEngineOffShowsEvOnlyWhenCarIsReady() {
-        assertTrue(EngineRpmLook.wantsEv(0.0, 2.0, "Hybrid", 2.0))
-        assertFalse(EngineRpmLook.wantsEv(0.0, 2.0, "Hybrid", 1.0))
-        assertFalse(EngineRpmLook.wantsEv(0.0, 2.0, "Hybrid", 0.0))
-    }
-
-    @Test
-    fun unknownModeKeepsZero() {
-        assertFalse(EngineRpmLook.wantsEv(0.0, null, null, 2.0))
-        assertFalse(EngineRpmLook.wantsEv(0.0, 3.0, "Mode 3", 2.0))
-        assertFalse(EngineRpmLook.wantsEv(null, 1.0, "EV priority", 2.0))
-        assertFalse(EngineRpmLook.wantsEv(0.0, 1.0, "EV priority", 1.0))
+    fun showsZeroOnlyWhenCarIsClearlyOffOrRpmIsMissing() {
+        assertFalse(EngineRpmLook.wantsEv(0.0, 1.0))
+        assertFalse(EngineRpmLook.wantsEv(0.0, 0.0))
+        assertFalse(EngineRpmLook.wantsEv(8191.0, 1.0))
+        assertFalse(EngineRpmLook.wantsEv(null, 2.0))
+        assertFalse(EngineRpmLook.wantsEv(null, null))
+        assertTrue(EngineRpmLook.carOff(1.0))
+        assertTrue(EngineRpmLook.carOff(0.0))
+        assertFalse(EngineRpmLook.carOff(2.0))
+        assertFalse(EngineRpmLook.carOff(null))
     }
 
     @Test

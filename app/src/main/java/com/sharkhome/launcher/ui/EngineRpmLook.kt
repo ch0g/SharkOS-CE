@@ -1,12 +1,11 @@
 package com.sharkhome.launcher.ui
 
 /**
- * Engine-speed gauge label. The Shark 6 is a PHEV: in EV the petrol engine is stopped and the
- * RPM gauge would otherwise sit on 0.
+ * Engine-speed gauge label. The Shark 6 is a PHEV: rpm 0 while the car is on means the petrol
+ * engine is stopped, so the gauge should read EV rather than 0.
  *
- * Mode comes from [vehicle.powerMode] (`getOperationMode`). Labels in the codes file are
- * 1 = EV priority and 2 = Hybrid; those encodings are not verified on a drive. A raw 3 has
- * been seen on the car and is treated as unknown. [engine.rpm] itself is unverified.
+ * [vehicle.powerMode] is not required. Brett's car reports raw 3, which is not a known EV/HEV
+ * label. Known EV or HEV values still show EV when rpm is 0. [engine.rpm] is unverified.
  */
 internal object EngineRpmLook {
     const val EV_LABEL = "EV"
@@ -40,32 +39,28 @@ internal object EngineRpmLook {
     }
 
     /**
-     * Show EV instead of 0 when rpm is at rest and the car is in EV, or the engine is off
-     * while the car is on/ready in a known HEV mode. Unknown mode keeps the old 0.
+     * Show EV instead of 0 when rpm is at rest and the car is not clearly off.
+     * Known EV or HEV mode does not change that: a stopped engine is EV on this PHEV.
+     * Unknown mode, including raw 3, still shows EV. Missing rpm keeps the blank/-- reading.
      */
     fun wantsEv(
         rawRpm: Double?,
-        powerModeRaw: Double?,
-        powerModeLabel: String?,
-        powerLevel: Double?,
+        powerLevel: Double? = null,
     ): Boolean {
         if (rawRpm == null) return false
         if (runningRpm(rawRpm) != null) return false
-        val mode = mode(powerModeRaw, powerModeLabel)
-        if (mode == Mode.UNKNOWN) return false
-        if (!carReady(powerLevel)) return false
+        if (carOff(powerLevel)) return false
         return true
     }
 
-    /** Power level encoding is not verified. A drop to <= 1 is treated as car-off. */
-    fun carReady(powerLevel: Double?): Boolean =
-        powerLevel == null || powerLevel > 1.0
+    /**
+     * Power level encoding is not verified. DashCam treats a drop to <= 1 as car-off.
+     * A missing reading is not "clearly off".
+     */
+    fun carOff(powerLevel: Double?): Boolean =
+        powerLevel != null && powerLevel <= 1.0
 
-    fun label(showEv: Boolean, rawRpm: Double?, decimals: Int = 0): String? {
-        if (rawRpm == null) return null
-        if (showEv) return EV_LABEL
-        return null
-    }
+    fun carReady(powerLevel: Double?): Boolean = !carOff(powerLevel)
 }
 
 /** Holds the EV/0 label steady across brief mode or rpm flicker. */

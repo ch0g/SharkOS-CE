@@ -300,8 +300,6 @@ internal fun engineRpmValueLabel(def: GaugeDef, car: Car): String? {
     if (def.id != "engine_rpm") return null
     val want = EngineRpmLook.wantsEv(
         car.n("engine.rpm"),
-        car.n("vehicle.powerMode"),
-        car.label("vehicle.powerMode"),
         car.n("vehicle.powerLevel"),
     )
     val debounce = remember { EvLabelDebounce() }
