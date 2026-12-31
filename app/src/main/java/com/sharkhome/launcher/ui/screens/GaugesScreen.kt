@@ -281,7 +281,7 @@ fun GaugesScreen() {
                                         else -> "— ${item.unit}"
                                     },
                                     13,
-                                    color = C.Text2,
+                                    color = EngineRpmLook.labelColor(ev != null, accent, C.Text2),
                                 )
                             }
                         }
@@ -344,7 +344,12 @@ internal fun HeroGauge(def: GaugeDef, value: Double?, color: Color, modifier: Mo
                 }
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Txt(valueLabel ?: value.fmt(def.decimals), if (valueLabel != null) 96 else 120, FontWeight.Light)
+                Txt(
+                    valueLabel ?: value.fmt(def.decimals),
+                    if (valueLabel != null) 96 else 120,
+                    FontWeight.Light,
+                    color = EngineRpmLook.labelColor(valueLabel != null, LocalAccent.current, C.Text),
+                )
                 Txt(if (valueLabel != null) "" else def.unit, 24, color = C.Text2)
             }
         }
@@ -367,7 +372,12 @@ internal fun BarGaugeRow(def: GaugeDef, value: Double?, color: Color, modifier: 
                 Txt(def.label, 20, FontWeight.Medium, C.Text2)
                 Txt(def.unit, 16, color = C.Text2)
             }
-            Txt(valueLabel ?: value.fmt(def.decimals), if (valueLabel != null) 44 else 52, FontWeight.Light)
+            Txt(
+                valueLabel ?: value.fmt(def.decimals),
+                if (valueLabel != null) 44 else 52,
+                FontWeight.Light,
+                color = EngineRpmLook.labelColor(valueLabel != null, LocalAccent.current, C.Text),
+            )
         }
         val f = value?.let { ((it - def.min) / (def.max - def.min)).coerceIn(0.0, 1.0).toFloat() }
         Box(Modifier.fillMaxWidth().height(6.dp).clip(Radius4).background(C.Raised)) {

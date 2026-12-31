@@ -1,5 +1,7 @@
 package com.sharkhome.launcher.ui
 
+import androidx.compose.ui.graphics.Color
+
 /**
  * Engine-speed gauge label for the Shark 6 PHEV.
  *
@@ -30,6 +32,10 @@ internal object EngineRpmLook {
     /** Show EV only for the owner-verified 8191 sentinel. Raw 0 stays 0. */
     fun wantsEv(rawRpm: Double?): Boolean =
         rawRpm != null && rawRpm == INVALID_RPM
+
+    /** EV uses the current accent so it stands out. Normal rpm numbers keep [ink]. */
+    fun labelColor(showEv: Boolean, accent: Color, ink: Color): Color =
+        if (showEv) accent else ink
 }
 
 /** Holds the EV/0 label steady across brief mode or rpm flicker. */

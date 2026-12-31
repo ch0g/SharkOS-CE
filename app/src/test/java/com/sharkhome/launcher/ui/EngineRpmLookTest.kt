@@ -1,5 +1,6 @@
 package com.sharkhome.launcher.ui
 
+import androidx.compose.ui.graphics.Color
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -43,6 +44,20 @@ class EngineRpmLookTest {
         assertNull(EngineRpmLook.runningRpm(8001.0))
         // Current gauge read maps a present out-of-range value to 0 for the needle.
         assertEquals(0.0, EngineRpmLook.needleRpm(8001.0))
+    }
+
+    @Test
+    fun evLabelUsesAccentAndRpmNumbersKeepInk() {
+        val ink = Color(0xFFFFFFFF)
+        val neonYellow = Color(0xFFE1FF00)
+        val neonPink = Color(0xFFFF00E1)
+        val neonCyan = Color(0xFF00E1FF)
+        val blue = Color(0xFF005AFF)
+        assertEquals(neonYellow, EngineRpmLook.labelColor(true, neonYellow, ink))
+        assertEquals(neonPink, EngineRpmLook.labelColor(true, neonPink, ink))
+        assertEquals(neonCyan, EngineRpmLook.labelColor(true, neonCyan, ink))
+        assertEquals(blue, EngineRpmLook.labelColor(true, blue, ink))
+        assertEquals(ink, EngineRpmLook.labelColor(false, neonYellow, ink))
     }
 
     @Test
