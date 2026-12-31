@@ -67,6 +67,9 @@ fun ReportCard(modifier: Modifier = Modifier) {
                     T(facts, 14, color = C.InkSecondary, maxLines = 14, lineHeight = 20)
                     T("Issues are public. Leave out your address, number plate and passwords.", 15, color = C.InkMuted, maxLines = 2)
                     DButton("Open on this screen", { if (!ctx.container.nav.openWeb(ProblemReport.link(text, facts, 6_000))) Toast.makeText(ctx, "No browser found. Scan the code with your phone.", Toast.LENGTH_LONG).show() }, height = 60.dp, textSize = 16)
+                    if (ctx.container.adasWatcher.logPresent()) {
+                        DButton("Share ADAS log", { ctx.container.adasWatcher.share(ctx) }, height = 60.dp, textSize = 16)
+                    }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     QrCode(remember(text) { ProblemReport.link(text, facts) }, 380.dp)

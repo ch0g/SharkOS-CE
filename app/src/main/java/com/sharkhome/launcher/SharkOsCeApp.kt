@@ -52,7 +52,18 @@ class AppContainer(val app: Application) {
         private set
     val carAdapter = CarAdapterBackend(app, scope)
     val bydAuto = BydAutoBackend(app)
-    val vehicle = VehicleRepository(app, scope, codes, carAdapter, bydAuto, prefs)
+    val dmsSettings = com.sharkhome.launcher.car.DmsSettingsClient(app)
+    lateinit var adasWatcher: com.sharkhome.launcher.car.AdasWatcher
+        private set
+    val dms = com.sharkhome.launcher.car.DmsController(carAdapter, bydAuto, dmsSettings) { line ->
+        android.util.Log.e(com.sharkhome.launcher.car.AdasWatcher.TAG, line)
+        if (this::adasWatcher.isInitialized) adasWatcher.appendIfOn(line)
+    }
+    val vehicle: VehicleRepository
+    init {
+        adasWatcher = com.sharkhome.launcher.car.AdasWatcher(app, scope, prefs, carAdapter, bydAuto, dmsSettings, dms)
+        vehicle = VehicleRepository(app, scope, codes, carAdapter, bydAuto, prefs, dms, adasWatcher)
+    }
 
     /** Reloads shark6_codes.json (external override file if present, else built-in asset) and re-polls live values. */
     fun reloadCodes(): CarCodes {
@@ -87,6 +98,7 @@ class AppContainer(val app: Application) {
     /** Starts the background parts. After construction, because they look the container up through the app. */
     fun begin() {
         dashcam.begin()
+        adasWatcher.startIfEnabled()
         topBarIcon.start()
         seatClimateSync.start()
         companion.begin()

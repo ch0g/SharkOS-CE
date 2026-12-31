@@ -45,6 +45,7 @@ object ProblemReport {
             "${Build.MODEL}, Android ${Build.VERSION.RELEASE}, ${Build.DISPLAY.take(60)}",
             "USB debugging " + if (c.adb.state.value == LocalAdb.State.CONNECTED) "connected" else "not connected",
             "Tabs off: " + off.joinToString(", ").ifEmpty { "none" },
+            if (c.adasWatcher.logPresent()) "ADAS watch log: ${com.sharkhome.launcher.car.AdasWatchLog.PUBLIC_PATH}" else null,
             lastCrash(ctx),
         ).joinToString("\n")
     }

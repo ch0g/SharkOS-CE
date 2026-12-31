@@ -42,6 +42,8 @@ class VehicleRepository(
     val carAdapter: CarAdapterBackend,
     val bydAuto: BydAutoBackend,
     private val prefs: Prefs,
+    private val dms: DmsController? = null,
+    private val adasWatcher: AdasWatcher? = null,
 ) {
     private val _readings = MutableStateFlow<Map<String, Reading>>(emptyMap())
     val readings: StateFlow<Map<String, Reading>> = _readings
@@ -275,6 +277,7 @@ class VehicleRepository(
     /** Label for the current raw value, including Off-road modes learned on this car. */
     fun labelFor(key: String, raw: Double?): String? {
         if (raw == null) return null
+        if (key == DmsLogic.KEY) return DmsLogic.label(DmsLogic.combinedFromRaw(raw))
         return codes.signals[key]?.labelOf(raw)
     }
 
@@ -290,6 +293,7 @@ class VehicleRepository(
     }
 
     fun read(sig: Signal): Reading {
+        if (sig.key == DmsLogic.KEY && dms != null) return dms.reading()
         var lastErr: String? = null
         var fallbackZero: Reading? = null
         val preferNonZero = sig.key == "vehicle.speedKmh"
@@ -335,13 +339,29 @@ class VehicleRepository(
 
     suspend fun writeLabel(key: String, label: String): WriteResult {
         // No signal is refused here (owner's decision, GitHub #7, 20 Nov 2026): the app only writes what the user sets.
+        adasWatcher?.beforeWrite(key, label)
+        if (key == DmsLogic.KEY && dms != null) {
+            val wantOn = label == "on"
+            if (label != "on" && label != "off") {
+                return WriteResult(key, false, false, "No code known for \"$label\" yet").also { _lastWrite.value = it }
+            }
+            val res = dms.write(wantOn)
+            val back = dms.reading()
+            writtenAt[key] = System.currentTimeMillis()
+            writeHoldUntil.remove(key)
+            _readings.update { it + (key to back) }
+            adasWatcher?.afterWrite(key, label)
+            return res.also { _lastWrite.value = it }
+        }
         val raw = rawFor(key, label)
             ?: return WriteResult(key, false, false, "No code known for \"$label\" yet").also { _lastWrite.value = it }
         val sig = codes.signals[key] ?: return WriteResult(key, false, false, "Unknown signal $key")
         val value = raw * sig.scale + sig.offset
         val calls = sig.writeLabels[label]
-        return if (calls != null) attempt(sig, value, calls, appendValue = null, wantLabel = label)
+        val result = if (calls != null) attempt(sig, value, calls, appendValue = null, wantLabel = label)
         else attempt(sig, value, sig.write, appendValue = raw.toDouble(), wantLabel = label)
+        adasWatcher?.afterWrite(key, label)
+        return result
     }
 
     /**
@@ -385,6 +405,9 @@ class VehicleRepository(
                             val backLabel = labelFor(key, back.raw)
                             // Error level: this head unit's logcat drops info/debug/warn lines for app tags.
                             Log.e(TAG, "write $key: $label.$m$args -> $ret, read back ${back.raw} ($backLabel, want ${wantLabel ?: value}) confirmed=$confirmed")
+                            if (key == AdasWatcher.LANE_KEY) {
+                                adasWatcher?.logWrite("write lane: $label.$m$args -> $ret, read back ${back.raw} ($backLabel, want ${wantLabel ?: value}) confirmed=$confirmed")
+                            }
                             if (confirmed) {
                                 writtenAt[key] = System.currentTimeMillis()
                                 writeHoldUntil.remove(key)

@@ -597,12 +597,12 @@ private fun DiagnosticsTab() {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Txt("Diagnostics", 32, FontWeight.Medium)
-            Segmented(listOf("Car connection", "Car explorer"), subTab, { subTab = it }, Modifier.width(500.dp))
+            Segmented(listOf("Car connection", "Car explorer", "ADAS watcher"), subTab, { subTab = it }, Modifier.width(680.dp))
         }
-        if (subTab == 1) {
-            ExplorerScreen()
-        } else {
-            DiagnosticsSystemView()
+        when (subTab) {
+            1 -> ExplorerScreen()
+            2 -> DiagnosticsAdasView()
+            else -> DiagnosticsSystemView()
         }
     }
 }
@@ -765,6 +765,64 @@ private fun DiagnosticsSystemView() {
                                 15, color = if (r.raw != null) C.Text else C.Text2, modifier = Modifier.width(260.dp),
                             )
                             Txt(r.source ?: r.error ?: "", 13, color = C.Text2, modifier = Modifier.weight(1f), maxLines = 2)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiagnosticsAdasView() {
+    val ctx = LocalContext.current
+    val c = ctx.container
+    val watcher = c.adasWatcher
+    val on by watcher.enabled.collectAsState()
+    val live by watcher.live.collectAsState()
+    val status by watcher.status.collectAsState()
+    prefsTick()
+
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Panel(Modifier.fillMaxWidth(), spacing = 10.dp) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Txt("ADAS watcher", 22, FontWeight.Medium)
+                    Txt(
+                        "Off by default. When on, SharkOS reads driver-monitor and lane-keeping values every second and logs only changes. Use this to compare BYD's own buttons with SharkOS.",
+                        14, color = C.Text2, maxLines = 3,
+                    )
+                }
+                PillSwitch(on, { watcher.setEnabled(it) })
+            }
+            Txt("Status: $status", 14, color = C.Text2)
+            Txt("Log file: ${com.sharkhome.launcher.car.AdasWatchLog.PUBLIC_PATH}", 13, color = C.Text2, maxLines = 2)
+            Txt("Pull with a laptop: ${com.sharkhome.launcher.car.AdasWatchLog.ADB_PULL}", 13, color = C.Text2, maxLines = 2)
+            Txt("Logcat: adb logcat -v time -s SharkAdas:V SharkCar:V", 13, color = C.Text2)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                SmallButton("Clear ADAS log", {
+                    watcher.clearLog()
+                    Toast.makeText(ctx, "ADAS log cleared", Toast.LENGTH_SHORT).show()
+                }, Modifier.weight(1f))
+                SmallButton("Share ADAS log", {
+                    if (!watcher.logPresent()) Toast.makeText(ctx, "No ADAS log yet. Turn the watcher on first.", Toast.LENGTH_LONG).show()
+                    else watcher.share(ctx)
+                }, Modifier.weight(1f), primary = true)
+            }
+        }
+        Panel(Modifier.weight(1f).fillMaxWidth(), spacing = 0.dp) {
+            Txt("Live values", 18, FontWeight.Medium, modifier = Modifier.padding(bottom = 8.dp))
+            if (!on) {
+                Txt("Turn the watcher on to see live driver-monitor and lane-keeping readings.", 14, color = C.Text2)
+            } else if (live.isEmpty()) {
+                Txt("Waiting for the first snapshot…", 14, color = C.Text2)
+            } else {
+                LazyColumn {
+                    items(live) { row ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Txt(row.name, 15, FontWeight.Medium, modifier = Modifier.width(220.dp))
+                            Txt(row.value, 15, modifier = Modifier.width(120.dp))
+                            Txt(row.source, 13, color = C.Text2, modifier = Modifier.weight(1f), maxLines = 2)
                         }
                     }
                 }

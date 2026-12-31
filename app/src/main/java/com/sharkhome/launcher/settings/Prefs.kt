@@ -365,6 +365,11 @@ class Prefs(ctx: Context) : com.sharkhome.launcher.homeassistant.HaTabStorage {
         get() = sp.getBoolean("keepAdbOn", false)
         set(v) = edit { putBoolean("keepAdbOn", v) }
 
+    /** Diagnostics: poll DMS and lane-keeping getters and log changes. Off unless the owner turns it on. */
+    var adasWatcher: Boolean
+        get() = sp.getBoolean("adasWatcher", false)
+        set(v) = edit { putBoolean("adasWatcher", v) }
+
     /** Full-screen immersive mode to hide BYD's bottom system navigation bar. */
     var fullScreenMode: Boolean
         get() = sp.getBoolean("fullScreenMode", false) // off by default: BYD's dock (with its rotate button) stays reachable (GitHub #5)

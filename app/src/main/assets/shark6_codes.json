@@ -2745,7 +2745,7 @@
       "confirmMs": 7000
     },
     "advanced.driverMonitoring": {
-      "_note": "BYDAutoDiPilotDevice.setDmsSwitchStatus / CarAssistAdapterManager.setDmsSwitchStatus uses 1 = on, 2 = off.",
+      "_note": "Master read getDmsSwitchStatus: 1 = on, 2 = off. SharkOS writes every sub-switch (fatigue, attention/distraction, driver-status warning if present, then master when turning off). Prefers IDmsSettingsService (0 = off, 1 = on) when that service binds; otherwise DiPilot then caradapter (1 = on, 2 = off). Combined tile is off only when every readable sub-switch is off.",
       "read": [
         {
           "caradapter": "assist",

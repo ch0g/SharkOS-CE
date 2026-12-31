@@ -51,7 +51,7 @@ private val EXTRA_TILES = listOf(
     QuickTile("lane", "Lane Assist", Ic.Shield, "advanced.laneAssist", { it.on("advanced.laneAssist") }, { it.toggle("advanced.laneAssist") }),
     QuickTile("tsr", "Traffic Signs", Ic.About, "advanced.trafficSign", { it.on("advanced.trafficSign") }, { it.toggle("advanced.trafficSign") }),
     QuickTile("slw", "Speed Warning", Ic.Gauges, "advanced.speedLimitWarning", { it.on("advanced.speedLimitWarning") }, { it.toggle("advanced.speedLimitWarning") }),
-    QuickTile("dms", "Driver Monitor", Ic.Profile, "advanced.driverMonitoring", { it.on("advanced.driverMonitoring") }, { it.toggle("advanced.driverMonitoring") }),
+    QuickTile("dms", "Driver Monitor", Ic.Profile, "advanced.driverMonitoring", { it.label("advanced.driverMonitoring") == "on" }, { it.toggle("advanced.driverMonitoring") }),
     QuickTile("cpd", "Child Presence", Ic.Profile, "advanced.childPresence", { it.on("advanced.childPresence") }, { it.toggle("advanced.childPresence") }),
     QuickTile("hdc", "Hill Descent", Ic.HillDescent, "drive.hillDescent", { it.on("drive.hillDescent") }, { it.toggle("drive.hillDescent") }),
 )
@@ -73,19 +73,24 @@ private fun openSettings(ctx: Context, vararg actions: String) {
 }
 
 @Composable
-private fun PanelTile(icon: Ic, label: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun PanelTile(icon: Ic, label: String, on: Boolean, modifier: Modifier = Modifier, partial: Boolean = false, onClick: () -> Unit) {
     val accent = LocalAccent.current
     val fg = if (on) C.OnAccent else C.Ink
+    val fill = when {
+        on -> accent
+        partial -> C.Warn
+        else -> C.SurfaceCard
+    }
     Column(
         modifier.height(104.dp).clip(Radius4)
-            .background(if (on) accent else C.SurfaceCard)
-            .border(1.dp, if (on) accent else C.Line, Radius4)
+            .background(fill)
+            .border(1.dp, if (on) accent else if (partial) C.Warn else C.Line, Radius4)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         DsIcon(icon, if (on) fg else C.InkSecondary, 30.dp)
-        T(label, 17, FontWeight.SemiBold, fg, maxLines = 1)
+        T(if (partial) "$label · part" else label, 17, FontWeight.SemiBold, fg, maxLines = 1)
     }
 }
 
@@ -159,7 +164,7 @@ fun NotificationPanel(open: Boolean, car: Car, onClose: () -> Unit) {
                     Triple("Settings", Ic.Gear, false to { openSettings(ctx, Settings.ACTION_SETTINGS) }),
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    system.forEach { (label, icon, st2) -> PanelTile(icon, label, st2.first, Modifier.weight(1f), st2.second) }
+                    system.forEach { (label, icon, st2) -> PanelTile(icon, label, st2.first, Modifier.weight(1f), onClick = st2.second) }
                 }
 
                 // Car switches (BYD quick settings)
@@ -167,7 +172,10 @@ fun NotificationPanel(open: Boolean, car: Car, onClose: () -> Unit) {
                     T("Vehicle controls", 18, FontWeight.Medium, C.InkSecondary)
                     carTiles.chunked(tilesPerRow).forEach { row ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            row.forEach { t -> PanelTile(t.icon, t.label, t.isOn(car), Modifier.weight(1f)) { com.sharkhome.launcher.ui.screens.tapQuickTile(t, car, ctx) } }
+                            row.forEach { t ->
+                                val partial = t.key == "advanced.driverMonitoring" && car.label(t.key) == "partial"
+                                PanelTile(t.icon, t.label, t.isOn(car), Modifier.weight(1f), partial = partial) { com.sharkhome.launcher.ui.screens.tapQuickTile(t, car, ctx) }
+                            }
                             repeat(tilesPerRow - row.size) { Box(Modifier.weight(1f)) }
                         }
                     }
