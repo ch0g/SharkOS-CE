@@ -1432,8 +1432,9 @@ private fun GaugeWidget(spec: WidgetSpec, car: Car, m: Modifier) {
     val def = ALL_GAUGES.firstOrNull { it.id == spec.param } ?: ALL_GAUGES[0]
     val colour = def.customColor ?: LocalAccent.current
     // Short or narrow widgets get the compact bar style; bigger ones the dial.
-    if (spec.h <= 2 || spec.w <= 2) BarGaugeRow(def, def.read(car, motion), colour, m) {}
-    else HeroGauge(def, def.read(car, motion), colour, m) {}
+    val valueLabel = engineRpmValueLabel(def, car)
+    if (spec.h <= 2 || spec.w <= 2) BarGaugeRow(def, def.read(car, motion), colour, m, valueLabel) {}
+    else HeroGauge(def, def.read(car, motion), colour, m, valueLabel) {}
 }
 
 @Composable
