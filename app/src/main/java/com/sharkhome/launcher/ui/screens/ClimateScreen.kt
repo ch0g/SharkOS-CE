@@ -211,18 +211,18 @@ private fun SeatRememberToggle(who: String) {
     }
 }
 
-/** Shared controls: power + Wheel/Sync/Seats (driver seat only)/Auto, fan, the A/C row and airflow. */
+/** Shared controls: Sync/Seats/Auto, then the existing Turn on / Turn off power button, fan, the A/C row and airflow. */
 @Composable
 private fun CentreCard(car: Car, modifier: Modifier) {
     prefsTick()
-    val on = car.label("climate.power") != "off"
+    val on = climatePowerOn(car)
     val accent = LocalAccent.current
     DCard(modifier, spacing = 18.dp) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.size(14.dp).clip(CircleShape).background(if (on) C.Ok else C.ControlOff))
             T(if (on) "Climate on" else "Climate off", 24, FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            ClimateHeaderButtons(car, height = 52.dp, textSize = 17)
-            DButton(if (on) "Turn off" else "Turn on", { car.setLabel("climate.power", if (on) "off" else "on") },
+            ClimateHeaderButtons(car, height = 52.dp, textSize = 17, includePower = false)
+            DButton(if (on) "Turn off" else "Turn on", { setClimatePower(car, !on) },
                 style = if (on) BtnStyle.Lightest else BtnStyle.Primary, minWidth = 130.dp, height = 52.dp)
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

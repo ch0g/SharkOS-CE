@@ -417,6 +417,17 @@ private fun DisplayTab() {
                 textSize = 16,
             )
         }
+        SettingRow("Weather icons", "Colour keeps the amber sun and blue rain. Cyberpunk uses neon yellow, pink and cyan. Mono is greyscale.") {
+            val modes = listOf("colour", "cyberpunk", "mono")
+            LineSegmented(
+                listOf("Colour", "Cyberpunk", "Mono"),
+                modes.indexOf(p.weatherIcons).coerceAtLeast(0),
+                { p.weatherIcons = modes[it] },
+                Modifier.width(480.dp),
+                height = 52.dp,
+                textSize = 16,
+            )
+        }
         SettingRow("Car colour", (com.sharkhome.launcher.ui.components.CarPaints.firstOrNull { it.id == p.carColor } ?: com.sharkhome.launcher.ui.components.CarPaints[0]).let { "${it.name} · ${it.market}" } + "") {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 com.sharkhome.launcher.ui.components.CarPaints.forEach { paint ->

@@ -2382,9 +2382,9 @@ internal fun HaGaugeWidget(
     }
 
     if (spec.h <= 2 || spec.w <= 2) {
-        BarGaugeRow(gaugeDef, liveVal, colour, m, onClick)
+        BarGaugeRow(gaugeDef, liveVal, colour, m, onClick = onClick)
     } else {
-        HeroGauge(gaugeDef, liveVal, colour, m, onClick)
+        HeroGauge(gaugeDef, liveVal, colour, m, onClick = onClick)
     }
 }
 

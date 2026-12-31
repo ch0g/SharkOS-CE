@@ -67,7 +67,7 @@
       ]
     },
     "engine.rpm": {
-      "_note": "READ ONLY, unverified: body.getEngineSpeed (rpm).",
+      "_note": "READ ONLY: body.getEngineSpeed (rpm). Owner-verified 31 Dec 2026: raw 8191 = EV mode (sentinel while in EV); raw 0 = HEV with the engine stopped; running rpm is above 0.",
       "read": [
         {
           "caradapter": "body",

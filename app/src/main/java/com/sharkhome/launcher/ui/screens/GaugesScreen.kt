@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,8 +43,11 @@ import androidx.compose.ui.unit.dp
 import com.sharkhome.launcher.container
 import com.sharkhome.launcher.sensors.Motion
 import com.sharkhome.launcher.ui.C
+import com.sharkhome.launcher.ui.EngineRpmLook
+import com.sharkhome.launcher.ui.EvLabelDebounce
 import com.sharkhome.launcher.ui.LocalAccent
 import com.sharkhome.launcher.ui.components.Car
+import kotlinx.coroutines.delay
 import com.sharkhome.launcher.ui.components.Radius4
 import com.sharkhome.launcher.ui.components.Shape10
 import com.sharkhome.launcher.ui.components.SmallButton
@@ -211,11 +215,11 @@ fun GaugesScreen() {
             }
             Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 val hero = defAt(0)
-                HeroGauge(hero, hero.read(car, motion), colourFor(hero), Modifier.weight(1.15f).fillMaxHeight()) { editingSlot = 0 }
+                HeroGauge(hero, hero.read(car, motion), colourFor(hero), Modifier.weight(1.15f).fillMaxHeight(), valueLabel = engineRpmValueLabel(hero, car)) { editingSlot = 0 }
                 Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     for (i in 1..5) {
                         val def = defAt(i)
-                        BarGaugeRow(def, def.read(car, motion), colourFor(def), Modifier.weight(1f).fillMaxWidth()) { editingSlot = i }
+                        BarGaugeRow(def, def.read(car, motion), colourFor(def), Modifier.weight(1f).fillMaxWidth(), valueLabel = engineRpmValueLabel(def, car)) { editingSlot = i }
                     }
                 }
             }
@@ -269,7 +273,16 @@ fun GaugesScreen() {
                             ) {
                                 Txt(item.label, 16, if (isSelected) FontWeight.SemiBold else FontWeight.Medium, if (isSelected) accent else C.Text)
                                 val curVal = item.read(car, motion)
-                                Txt(if (curVal != null) "${curVal.fmt(item.decimals)} ${item.unit}" else "— ${item.unit}", 13, color = C.Text2)
+                                val ev = engineRpmValueLabel(item, car)
+                                Txt(
+                                    when {
+                                        ev != null -> ev
+                                        curVal != null -> "${curVal.fmt(item.decimals)} ${item.unit}"
+                                        else -> "— ${item.unit}"
+                                    },
+                                    13,
+                                    color = EngineRpmLook.labelColor(ev != null, accent, C.Text2),
+                                )
                             }
                         }
                     }
@@ -281,9 +294,26 @@ fun GaugesScreen() {
 
 private fun tiltColor(angle: Float?, accent: Color): Color = if (angle != null && abs(angle) >= 25f) C.Amber else accent
 
+/** Debounced EV label for the engine-speed gauge; null means keep the numeric reading. */
+@Composable
+internal fun engineRpmValueLabel(def: GaugeDef, car: Car): String? {
+    if (def.id != "engine_rpm") return null
+    val want = EngineRpmLook.wantsEv(car.n("engine.rpm"))
+    val debounce = remember { EvLabelDebounce() }
+    var showEv by remember { mutableStateOf(debounce.update(want, android.os.SystemClock.elapsedRealtime())) }
+    LaunchedEffect(want) {
+        while (true) {
+            showEv = debounce.update(want, android.os.SystemClock.elapsedRealtime())
+            if (showEv == want) break
+            delay(50)
+        }
+    }
+    return if (showEv) EngineRpmLook.EV_LABEL else null
+}
+
 /** The main dial: thin 270° arc with ticks, the reading in large light type, min/max under the arc. */
 @Composable
-internal fun HeroGauge(def: GaugeDef, value: Double?, color: Color, modifier: Modifier, onClick: () -> Unit) {
+internal fun HeroGauge(def: GaugeDef, value: Double?, color: Color, modifier: Modifier, valueLabel: String? = null, onClick: () -> Unit) {
     Column(modifier.clip(Shape10).background(C.SurfaceCard).clickable(onClick = onClick).padding(28.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Txt(def.label, 24, FontWeight.Medium, C.Text2, modifier = Modifier.weight(1f))
@@ -314,8 +344,13 @@ internal fun HeroGauge(def: GaugeDef, value: Double?, color: Color, modifier: Mo
                 }
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Txt(value.fmt(def.decimals), 120, FontWeight.Light)
-                Txt(def.unit, 24, color = C.Text2)
+                Txt(
+                    valueLabel ?: value.fmt(def.decimals),
+                    if (valueLabel != null) 96 else 120,
+                    FontWeight.Light,
+                    color = EngineRpmLook.labelColor(valueLabel != null, LocalAccent.current, C.Text),
+                )
+                Txt(if (valueLabel != null) "" else def.unit, 24, color = C.Text2)
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 40.dp)) {
@@ -327,7 +362,7 @@ internal fun HeroGauge(def: GaugeDef, value: Double?, color: Color, modifier: Mo
 
 /** A compact gauge: label and unit on the left, big number on the right, thin level bar underneath. */
 @Composable
-internal fun BarGaugeRow(def: GaugeDef, value: Double?, color: Color, modifier: Modifier, onClick: () -> Unit) {
+internal fun BarGaugeRow(def: GaugeDef, value: Double?, color: Color, modifier: Modifier, valueLabel: String? = null, onClick: () -> Unit) {
     Column(
         modifier.clip(Shape10).background(C.SurfaceCard).clickable(onClick = onClick).padding(horizontal = 28.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
@@ -337,7 +372,12 @@ internal fun BarGaugeRow(def: GaugeDef, value: Double?, color: Color, modifier: 
                 Txt(def.label, 20, FontWeight.Medium, C.Text2)
                 Txt(def.unit, 16, color = C.Text2)
             }
-            Txt(value.fmt(def.decimals), 52, FontWeight.Light)
+            Txt(
+                valueLabel ?: value.fmt(def.decimals),
+                if (valueLabel != null) 44 else 52,
+                FontWeight.Light,
+                color = EngineRpmLook.labelColor(valueLabel != null, LocalAccent.current, C.Text),
+            )
         }
         val f = value?.let { ((it - def.min) / (def.max - def.min)).coerceIn(0.0, 1.0).toFloat() }
         Box(Modifier.fillMaxWidth().height(6.dp).clip(Radius4).background(C.Raised)) {

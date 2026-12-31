@@ -648,8 +648,8 @@ private fun Car.torque(key: String): Double? {
     return if (rpm != null && abs(rpm) > 30.0 && rpm < 0.0) -t else t
 }
 
-/** Petrol engine rpm, or null when it is off or the car sends its "invalid" code (8191 while in EV mode). */
-// Running = a whole rpm above 0 and up to 8000 (8191 = "invalid" in EV mode). CHECK on a drive.
+/** Petrol engine rpm, or null when it is off (raw 0, HEV) or the car sends 8191 (EV mode). */
+// Running = a whole rpm above 0 and up to 8000. Owner-verified: 8191 = EV mode; 0 = HEV with the engine stopped.
 internal fun Car.engineRpm(): Double? = n("engine.rpm")?.takeIf { it > 0.0 && it <= 8000.0 }
 
 /**

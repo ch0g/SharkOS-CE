@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import com.sharkhome.launcher.container
 import com.sharkhome.launcher.ui.C
 import com.sharkhome.launcher.ui.LocalAccent
+import com.sharkhome.launcher.ui.WeatherLook
 import com.sharkhome.launcher.ui.components.DButton
 import com.sharkhome.launcher.ui.components.DCard
 import com.sharkhome.launcher.ui.components.Eyebrow
@@ -95,15 +96,57 @@ internal fun weatherIcon(code: Int, day: Boolean): ImageVector = when (code) {
     else -> Icons.Rounded.Cloud
 }
 
-/** Colour that goes with [weatherIcon], so the kind of weather reads at a glance: amber sun, blue rain, icy snow, amber storm. */
+/** Colour that goes with [weatherIcon]. Colour: amber sun, blue rain, icy snow, amber storm. Cyberpunk: neon triad. Mono: theme ink. */
 @Composable
-internal fun weatherTint(code: Int, day: Boolean): Color = when (code) {
-    0, 1 -> if (day) C.Warn else C.InkSecondary
-    51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82 -> C.Link
-    71, 73, 75, 77, 85, 86 -> C.Link
-    95, 96, 99 -> C.Warn
-    else -> C.InkSecondary
+internal fun weatherTint(code: Int, day: Boolean): Color {
+    prefsTick()
+    return WeatherLook.iconTint(
+        LocalContext.current.container.prefs.weatherIcons,
+        code,
+        day,
+        C.Ink,
+        C.Warn,
+        C.Link,
+        C.InkSecondary,
+    )
 }
+
+@Composable
+private fun weatherIconsMode(): String {
+    prefsTick()
+    return LocalContext.current.container.prefs.weatherIcons
+}
+
+@Composable
+private fun rainChanceColor(rainPct: Int?, low: Color = C.InkMuted): Color =
+    WeatherLook.rainText(weatherIconsMode(), rainPct, C.Link, low, C.InkMuted)
+
+@Composable
+private fun rainDropTint(rainPct: Int, idleAlpha: Float): Color =
+    WeatherLook.rainIcon(
+        weatherIconsMode(),
+        rainPct,
+        C.Link,
+        C.InkMuted.copy(alpha = idleAlpha),
+        C.InkMuted,
+        idleAlpha,
+    )
+
+@Composable
+private fun highTempColor(colour: Color): Color =
+    WeatherLook.highTemp(weatherIconsMode(), colour, C.Ink)
+
+@Composable
+private fun lowTempColor(colour: Color): Color =
+    WeatherLook.lowTemp(weatherIconsMode(), colour, C.InkMuted)
+
+@Composable
+private fun windColor(colour: Color): Color =
+    WeatherLook.wind(weatherIconsMode(), colour)
+
+@Composable
+private fun weatherChrome(): Color =
+    WeatherLook.chrome(weatherIconsMode(), LocalAccent.current, C.Ink)
 
 private fun formatHourLabel(timeIso: String, is24h: Boolean, index: Int): String {
     if (index == 0) return "Now"
@@ -146,11 +189,39 @@ private fun formatShortDay(dateIso: String, isToday: Boolean = false): String {
 }
 
 @Composable
-private fun uvTint(uv: Double?): Color = when {
-    uv == null -> C.Ink
-    uv >= 8.0 -> C.Alert
-    uv >= 6.0 -> C.Warn
-    else -> C.Ink
+private fun uvTint(uv: Double?): Color =
+    WeatherLook.uvValue(weatherIconsMode(), uv, C.Ink, C.Warn, C.Alert, C.InkMuted)
+
+@Composable
+private fun uvRowTint(uv: Double?): Color =
+    WeatherLook.uvRow(weatherIconsMode(), uv, C.InkMuted, C.Warn, C.Alert)
+
+@Composable
+private fun HighLowPair(
+    maxC: Double,
+    minC: Double,
+    size: Int,
+    highColour: Color,
+    lowColour: Color,
+    weight: FontWeight = FontWeight.Normal,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        T("${maxC.fmt(0)}°", size, weight, color = highTempColor(highColour))
+        T(" / ", size, weight, color = C.InkMuted)
+        T("${minC.fmt(0)}°", size, weight, color = lowTempColor(lowColour))
+    }
+}
+
+@Composable
+private fun HighLowRain(maxC: Double, minC: Double, rainPct: Int?, size: Int) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        T("H ${maxC.fmt(0)}°", size, color = highTempColor(C.InkMuted))
+        T("L ${minC.fmt(0)}°", size, color = lowTempColor(C.InkMuted))
+        rainPct?.let { rp ->
+            val rainColour = if (WeatherLook.mode(weatherIconsMode()) == WeatherLook.COLOUR) C.InkMuted else rainChanceColor(rp)
+            T("· $rp%", size, color = rainColour)
+        }
+    }
 }
 
 // ---------------------------------------------------------------- home widget
@@ -243,8 +314,7 @@ internal fun WeatherWidget(
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             T(WeatherRepository.describe(wx.code), 18, FontWeight.Medium)
                             today?.let { d ->
-                                val rainStr = d.rainPct?.let { " · $it%" } ?: ""
-                                T("H ${d.maxC.fmt(0)}° L ${d.minC.fmt(0)}°$rainStr", 14, color = C.InkMuted)
+                                HighLowRain(d.maxC, d.minC, d.rainPct, 14)
                             }
                         }
                     }
@@ -255,7 +325,7 @@ internal fun WeatherWidget(
                             wx.humidity?.let { "Hum $it%" },
                             wx.windKmh?.let { "${it.fmt(0)} km/h" },
                         ).joinToString(" · ")
-                        if (line.isNotBlank()) T(line, 14, color = C.InkMuted)
+                        if (line.isNotBlank()) T(line, 14, color = windColor(C.InkMuted))
                     }
                 } else {
                     // Hero row
@@ -275,17 +345,17 @@ internal fun WeatherWidget(
                             T(
                                 listOfNotNull(wx.feelsC?.let { "Feels ${it.fmt(0)}°" }, windStr).joinToString(" · "),
                                 15,
-                                color = C.InkMuted,
+                                color = windColor(C.InkMuted),
                             )
                             today?.let { d ->
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    T("H ${d.maxC.fmt(0)}°  L ${d.minC.fmt(0)}°", 15, color = C.InkMuted)
+                                    HighLowRain(d.maxC, d.minC, rainPct = null, size = 15)
                                     d.rainPct?.let { rp ->
                                         T(
                                             "· Rain $rp%",
                                             15,
                                             weight = if (rp >= 20) FontWeight.Medium else FontWeight.Normal,
-                                            color = if (rp >= 20) C.Link else C.InkMuted,
+                                            color = rainChanceColor(rp),
                                         )
                                     }
                                 }
@@ -331,7 +401,12 @@ internal fun WeatherWidget(
                                             value,
                                             14,
                                             FontWeight.Medium,
-                                            color = if (lbl == "UV") uvTint(wx.uvIndex) else C.Ink,
+                                            color = when (lbl) {
+                                                "UV" -> uvTint(wx.uvIndex)
+                                                "Gusts" -> windColor(C.Ink)
+                                                "Rain" -> rainChanceColor(today?.rainPct, C.Ink)
+                                                else -> C.Ink
+                                            },
                                         )
                                     }
                                 }
@@ -381,7 +456,7 @@ private fun HourlyStrip(hours: List<HourForecast>, is24h: Boolean, roomy: Boolea
                     text = if (rp != null && rp > 0) "$rp%" else " ",
                     size = if (roomy) 15 else 13,
                     weight = if ((rp ?: 0) >= 20) FontWeight.Medium else FontWeight.Normal,
-                    color = if ((rp ?: 0) >= 20) C.Link else C.InkMuted,
+                    color = rainChanceColor(rp),
                 )
             }
         }
@@ -399,13 +474,13 @@ private fun DailyStrip(days: List<DayForecast>, roomy: Boolean = false) {
             ) {
                 T(formatShortDay(d.dateIso), if (roomy) 18 else 15, color = C.InkMuted)
                 Icon(weatherIcon(d.code, true), null, tint = weatherTint(d.code, true), modifier = Modifier.size(if (roomy) 40.dp else 26.dp))
-                T("${d.maxC.fmt(0)}° / ${d.minC.fmt(0)}°", if (roomy) 18 else 15, FontWeight.Medium)
+                HighLowPair(d.maxC, d.minC, if (roomy) 18 else 15, highColour = C.Ink, lowColour = C.Ink, weight = FontWeight.Medium)
                 val rp = d.rainPct
                 T(
                     text = if (rp != null && rp > 0) "$rp%" else " ",
                     size = if (roomy) 15 else 13,
                     weight = if ((rp ?: 0) >= 20) FontWeight.Medium else FontWeight.Normal,
-                    color = if ((rp ?: 0) >= 20) C.Link else C.InkMuted,
+                    color = rainChanceColor(rp),
                 )
             }
         }
@@ -418,11 +493,12 @@ private fun DailyStrip(days: List<DayForecast>, roomy: Boolean = false) {
 internal fun WeatherDetailModal(onClose: () -> Unit) {
     val ctx = LocalContext.current
     val c = ctx.container
+    prefsTick()
     val w by c.weather.weather.collectAsState()
     val loading by c.weather.loading.collectAsState()
     val now = rememberClock()
     val is24h = DateFormat.is24HourFormat(ctx)
-    val accent = LocalAccent.current
+    val accent = weatherChrome()
     val wx = w ?: run { onClose(); return }
     val today = wx.days.firstOrNull()
     BackHandler(onBack = onClose)
@@ -495,11 +571,8 @@ internal fun WeatherDetailModal(onClose: () -> Unit) {
                             T("${wx.tempC.fmt(0)}°", 74, FontWeight.Light, lineHeight = 78)
                         }
                         T(WeatherRepository.describe(wx.code), 22, FontWeight.Medium)
-                        val feelsHighLow = listOfNotNull(
-                            wx.feelsC?.let { "Feels like ${it.fmt(0)}°" },
-                            today?.let { "H ${it.maxC.fmt(0)}° · L ${it.minC.fmt(0)}°" },
-                        ).joinToString("  ·  ")
-                        if (feelsHighLow.isNotBlank()) T(feelsHighLow, 15, color = C.InkMuted)
+                        wx.feelsC?.let { T("Feels like ${it.fmt(0)}°", 15, color = C.InkMuted) }
+                        today?.let { HighLowRain(it.maxC, it.minC, rainPct = null, size = 15) }
                     }
 
                     // Right 3x2 Metrics grid
@@ -523,6 +596,7 @@ internal fun WeatherDetailModal(onClose: () -> Unit) {
                                 label = "Wind",
                                 value = wx.windKmh?.let { "${it.fmt(0)} km/h$dir" } ?: "—",
                                 sub = wx.windGustKmh?.let { "Gusts ${it.fmt(0)} km/h" } ?: "Surface wind",
+                                valueColor = windColor(C.Ink),
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -535,7 +609,7 @@ internal fun WeatherDetailModal(onClose: () -> Unit) {
                                 label = "Rain",
                                 value = wx.rainMm?.let { "${it.fmt(1)} mm" } ?: "0.0 mm",
                                 sub = rainToday,
-                                valueColor = if ((today?.rainPct ?: 0) >= 20) C.Link else C.Ink,
+                                valueColor = rainChanceColor(today?.rainPct, C.Ink),
                                 modifier = Modifier.weight(1f),
                             )
                             val sunrise = formatShortClock(today?.sunriseIso, is24h) ?: "—"
@@ -587,17 +661,17 @@ internal fun WeatherDetailModal(onClose: () -> Unit) {
                                         Icon(
                                             Icons.Rounded.WaterDrop,
                                             null,
-                                            tint = if (rp >= 20) C.Link else C.InkMuted.copy(alpha = 0.5f),
+                                            tint = rainDropTint(rp, 0.5f),
                                             modifier = Modifier.size(13.dp),
                                         )
                                         T(
                                             "$rp%",
                                             14,
                                             weight = if (rp >= 20) FontWeight.Medium else FontWeight.Normal,
-                                            color = if (rp >= 20) C.Link else C.InkMuted,
+                                            color = rainChanceColor(rp),
                                         )
                                     }
-                                    h.windKmh?.let { T("${it.fmt(0)} km/h", 13, color = C.InkMuted) }
+                                    h.windKmh?.let { T("${it.fmt(0)} km/h", 13, color = windColor(C.InkMuted)) }
                                 }
                             }
                         }
@@ -649,14 +723,14 @@ internal fun WeatherDetailModal(onClose: () -> Unit) {
                                         Icon(
                                             Icons.Rounded.WaterDrop,
                                             null,
-                                            tint = if (rp >= 20) C.Link else C.InkMuted.copy(alpha = 0.45f),
+                                            tint = rainDropTint(rp, 0.45f),
                                             modifier = Modifier.size(15.dp),
                                         )
                                         T(
                                             rainText,
                                             15,
                                             weight = if (rp >= 20) FontWeight.Medium else FontWeight.Normal,
-                                            color = if (rp >= 20) C.Link else C.InkMuted,
+                                            color = rainChanceColor(rp),
                                         )
                                     }
 
@@ -664,19 +738,19 @@ internal fun WeatherDetailModal(onClose: () -> Unit) {
                                     T(
                                         d.uvMax?.let { "UV ${it.fmt(0)}" } ?: "",
                                         15,
-                                        color = if ((d.uvMax ?: 0.0) >= 6.0) uvTint(d.uvMax) else C.InkMuted,
+                                        color = uvRowTint(d.uvMax),
                                         modifier = Modifier.width(68.dp),
                                     )
 
                                     // Min — range bar — Max
-                                    T("${d.minC.fmt(0)}°", 17, color = C.InkMuted, align = TextAlign.End, modifier = Modifier.width(46.dp))
+                                    T("${d.minC.fmt(0)}°", 17, color = lowTempColor(C.InkMuted), align = TextAlign.End, modifier = Modifier.width(46.dp))
                                     TempRangeBar(
                                         startFrac = ((d.minC - weekMin) / span).toFloat().coerceIn(0f, 1f),
                                         endFrac = ((d.maxC - weekMin) / span).toFloat().coerceIn(0f, 1f),
                                         color = accent,
                                         modifier = Modifier.width(150.dp),
                                     )
-                                    T("${d.maxC.fmt(0)}°", 17, FontWeight.Medium, align = TextAlign.End, modifier = Modifier.width(46.dp))
+                                    T("${d.maxC.fmt(0)}°", 17, FontWeight.Medium, color = highTempColor(C.Ink), align = TextAlign.End, modifier = Modifier.width(46.dp))
                                 }
                             }
                         }
