@@ -1,7 +1,10 @@
 package com.sharkhome.launcher.car
 
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.os.Environment
+import android.provider.MediaStore
 import android.util.Log
 import androidx.core.content.FileProvider
 import com.sharkhome.launcher.settings.Prefs
@@ -136,6 +139,40 @@ class AdasWatcher(
     }
 
     fun logPresent(): Boolean = logFile?.snapshotFiles()?.isNotEmpty() == true
+
+    /**
+     * Copies the rolling log into public Downloads so `adb pull /sdcard/Download/` works.
+     * Uses the same MediaStore Downloads insert as AppUpdater, then a direct `/sdcard/Download/` write.
+     * Returns the saved path, or null if there was nothing to copy or both writes failed.
+     */
+    fun saveToDownloads(ctx: Context): String? {
+        val log = logFile ?: return null
+        log.flush()
+        val bytes = log.concatenatedBytes()
+        if (bytes.isEmpty()) return null
+        val name = AdasWatchLog.exportFileName()
+        mediaStoreSave(ctx, name, bytes)?.let { return it }
+        return directSave(name, bytes)
+    }
+
+    private fun mediaStoreSave(ctx: Context, name: String, bytes: ByteArray): String? = runCatching {
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, name)
+            put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+        }
+        val uri = ctx.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return null
+        ctx.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: return null
+        "${AdasWatchLog.DOWNLOADS_DIR}/$name"
+    }.getOrNull()
+
+    private fun directSave(name: String, bytes: ByteArray): String? = runCatching {
+        val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        if (!dir.isDirectory && !dir.mkdirs()) return null
+        val out = File(dir, name)
+        out.writeBytes(bytes)
+        "${AdasWatchLog.DOWNLOADS_DIR}/$name"
+    }.getOrNull()
 
     private fun start() {
         if (job?.isActive == true) return

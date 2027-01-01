@@ -39,4 +39,26 @@ class AdasWatchLogTest {
         assertFalse(log.file.exists())
         assertFalse(log.backup.exists())
     }
+
+    @Test
+    fun exportNameUsesTheDownloadsPattern() {
+        val name = AdasWatchLog.exportFileName(0L)
+        assertTrue(name.matches(Regex("sharkos-adas-\\d{8}-\\d{6}\\.log")))
+    }
+
+    @Test
+    fun concatenatedExportIsOldestFirst() {
+        val log = AdasWatchLog(tmp, maxBytes = 40, clock = { 1L })
+        log.start()
+        repeat(12) { log.append("line-$it-xxxxxxxx") }
+        log.flush()
+        log.stop()
+        assertTrue(log.backup.isFile)
+        val bytes = String(log.concatenatedBytes())
+        val backupText = log.backup.readText()
+        val liveText = log.file.readText()
+        assertTrue(bytes.startsWith(backupText.trimEnd()))
+        assertTrue(bytes.contains(liveText.trimEnd()))
+        assertTrue(bytes.indexOf(backupText.lineSequence().first()) <= bytes.indexOf(liveText.lineSequence().first()))
+    }
 }

@@ -796,18 +796,30 @@ private fun DiagnosticsAdasView() {
                 PillSwitch(on, { watcher.setEnabled(it) })
             }
             Txt("Status: $status", 14, color = C.Text2)
-            Txt("Log file: ${com.sharkhome.launcher.car.AdasWatchLog.PUBLIC_PATH}", 13, color = C.Text2, maxLines = 2)
-            Txt("Pull with a laptop: ${com.sharkhome.launcher.car.AdasWatchLog.ADB_PULL}", 13, color = C.Text2, maxLines = 2)
+            Txt("Working log: ${com.sharkhome.launcher.car.AdasWatchLog.PUBLIC_PATH}", 13, color = C.Text2, maxLines = 2)
+            Txt("Save to Downloads, then: ${com.sharkhome.launcher.car.AdasWatchLog.ADB_PULL}", 13, color = C.Text2, maxLines = 2)
+            Txt("Saved name: sharkos-adas-YYYYMMDD-HHMMSS.log", 13, color = C.Text2)
             Txt("Logcat: adb logcat -v time -s SharkAdas:V SharkCar:V", 13, color = C.Text2)
+            val saveScope = rememberCoroutineScope()
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 SmallButton("Clear ADAS log", {
                     watcher.clearLog()
                     Toast.makeText(ctx, "ADAS log cleared", Toast.LENGTH_SHORT).show()
                 }, Modifier.weight(1f))
+                SmallButton("Save ADAS log to Downloads", {
+                    saveScope.launch {
+                        val path = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { watcher.saveToDownloads(ctx) }
+                        Toast.makeText(
+                            ctx,
+                            path ?: if (!watcher.logPresent()) "No ADAS log yet. Turn the watcher on first." else "Couldn't save the ADAS log to Downloads",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                }, Modifier.weight(1.4f), primary = true)
                 SmallButton("Share ADAS log", {
                     if (!watcher.logPresent()) Toast.makeText(ctx, "No ADAS log yet. Turn the watcher on first.", Toast.LENGTH_LONG).show()
                     else watcher.share(ctx)
-                }, Modifier.weight(1f), primary = true)
+                }, Modifier.weight(1f))
             }
         }
         Panel(Modifier.weight(1f).fillMaxWidth(), spacing = 0.dp) {

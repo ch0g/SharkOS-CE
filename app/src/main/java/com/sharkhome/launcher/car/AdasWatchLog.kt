@@ -65,6 +65,16 @@ class AdasWatchLog(
 
     fun snapshotFiles(): List<File> = listOf(backup, file).filter { it.isFile && it.length() > 0L }
 
+    /** Oldest first: the `.1` backup, then the live file. Empty when nothing has been logged. */
+    fun concatenatedBytes(): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        for (f in snapshotFiles()) {
+            f.inputStream().use { it.copyTo(out) }
+            if (out.size() > 0 && out.toByteArray().last() != '\n'.code.toByte()) out.write('\n'.code)
+        }
+        return out.toByteArray()
+    }
+
     /** Blocks until queued lines are on disk. Used by tests and by Share. */
     fun flush(timeoutMs: Long = 2_000) {
         val latch = CountDownLatch(1)
@@ -135,6 +145,12 @@ class AdasWatchLog(
 
         /** Path shown in Diagnostics and the PR: app-specific external storage. */
         const val PUBLIC_PATH = "/sdcard/Android/data/com.sharkhome.launcher/files/logs/adas-watch.log"
-        const val ADB_PULL = "adb pull /sdcard/Android/data/com.sharkhome.launcher/files/logs/adas-watch.log"
+        const val DOWNLOADS_DIR = "/sdcard/Download"
+        const val ADB_PULL = "adb pull /sdcard/Download/ ~/Desktop/sharkos-logs/"
+
+        fun exportFileName(atMs: Long = System.currentTimeMillis()): String {
+            val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date(atMs))
+            return "sharkos-adas-$stamp.log"
+        }
     }
 }
