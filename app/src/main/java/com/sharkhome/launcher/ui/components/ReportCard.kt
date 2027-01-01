@@ -17,8 +17,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -44,6 +48,7 @@ import com.sharkhome.launcher.ui.C
 @Composable
 fun ReportCard(modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
+    val saveScope = rememberCoroutineScope()
     var open by rememberSaveable { mutableStateOf(false) }
     var text by rememberSaveable { mutableStateOf("") }
     DCard(modifier.fillMaxWidth(), spacing = 14.dp) {
@@ -67,6 +72,15 @@ fun ReportCard(modifier: Modifier = Modifier) {
                     T(facts, 14, color = C.InkSecondary, maxLines = 14, lineHeight = 20)
                     T("Issues are public. Leave out your address, number plate and passwords.", 15, color = C.InkMuted, maxLines = 2)
                     DButton("Open on this screen", { if (!ctx.container.nav.openWeb(ProblemReport.link(text, facts, 6_000))) Toast.makeText(ctx, "No browser found. Scan the code with your phone.", Toast.LENGTH_LONG).show() }, height = 60.dp, textSize = 16)
+                    if (ctx.container.adasWatcher.logPresent()) {
+                        DButton("Share ADAS log", { ctx.container.adasWatcher.share(ctx) }, height = 60.dp, textSize = 16)
+                        DButton("Save ADAS log to Downloads", {
+                            saveScope.launch {
+                                val path = withContext(Dispatchers.IO) { ctx.container.adasWatcher.saveToDownloads(ctx) }
+                                Toast.makeText(ctx, path ?: "Couldn't save the ADAS log to Downloads", Toast.LENGTH_LONG).show()
+                            }
+                        }, height = 60.dp, textSize = 16)
+                    }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     QrCode(remember(text) { ProblemReport.link(text, facts) }, 380.dp)

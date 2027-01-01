@@ -130,6 +130,7 @@ class MainActivity : ComponentActivity() {
         c.vehicle.uiVisible = true
         c.media.uiVisible = true
         c.homeAssistant.uiVisible = true
+        c.adasWatcher.setUiVisible(true)
     }
 
     /** Not visible any more (another app is in front): stop GPS/sensors and the fast polling until we're back. */
@@ -139,6 +140,7 @@ class MainActivity : ComponentActivity() {
         c.vehicle.uiVisible = false
         c.media.uiVisible = false
         c.homeAssistant.uiVisible = false
+        c.adasWatcher.setUiVisible(false)
         // The home camera needs to know where the ute is behind other apps too.
         val homeCam = c.prefs.tabOn(AppTab.CLUSTER) && com.sharkhome.launcher.car.HomeCamera.enabled.value
         if (!homeCam) c.motion.stop()

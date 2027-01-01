@@ -52,7 +52,14 @@ class Car(
     /** Runs several writes in order (each waits for the one before). A newer call replaces one still running. */
     fun steps(block: suspend (VehicleRepository) -> Unit) = repo.runExclusive { block(repo) }
 
-    fun toggle(key: String) = setLabel(key, if (repo.labelFor(key, repo.readings.value[key]?.raw) == "on") "off" else "on")
+    fun toggle(key: String) {
+        if (key == com.sharkhome.launcher.car.DmsLogic.KEY) {
+            val state = com.sharkhome.launcher.car.DmsLogic.combinedFromRaw(repo.readings.value[key]?.raw)
+            setLabel(key, com.sharkhome.launcher.car.DmsLogic.nextLabel(state))
+            return
+        }
+        setLabel(key, if (repo.labelFor(key, repo.readings.value[key]?.raw) == "on") "off" else "on")
+    }
 
     fun nudge(key: String, delta: Double) {
         repo.nudgeAsync(key, delta)
