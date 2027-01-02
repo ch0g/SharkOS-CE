@@ -85,7 +85,10 @@ class AppContainer(val app: Application) {
     val homeAssistant = com.sharkhome.launcher.homeassistant.HomeAssistantRepository(scope, prefs)
     val haSetupServer = com.sharkhome.launcher.homeassistant.HaSetupServer(scope, prefs, homeAssistant)
     val explorer = CarExplorer(app, scope, carAdapter, bydAuto)
-    val startupMemory = StartupMemory(scope, vehicle, prefs)
+    val startupMemory = StartupMemory(scope, vehicle, prefs) { line ->
+        android.util.Log.e(com.sharkhome.launcher.car.AdasWatcher.TAG, line)
+        if (this::adasWatcher.isInitialized) adasWatcher.appendIfOn(line)
+    }
     val seatClimateSync = com.sharkhome.launcher.car.SeatClimateSyncController(scope, vehicle, prefs, startupMemory)
     val adb = com.sharkhome.launcher.system.LocalAdb(app).also { audio.adb = it; media.adb = it }
     private val firstSetup = !prefs.setupDone

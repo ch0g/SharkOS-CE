@@ -3,6 +3,7 @@ package com.sharkhome.launcher.car
 import com.sharkhome.launcher.settings.Prefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,6 +25,7 @@ class StartupMemory(
     private val scope: CoroutineScope,
     private val vehicle: VehicleRepository,
     private val prefs: Prefs,
+    private val adasLog: ((String) -> Unit)? = null,
 ) {
     data class Item(val key: String, val title: String, val options: List<String>, val note: String? = null)
 
@@ -41,6 +43,8 @@ class StartupMemory(
     private val lock = Mutex()
     /** One manual change at a time, so two quick taps can't interleave their writes. */
     private val setLock = Mutex()
+    private var restoreGeneration = 0
+    private var recheckJob: Job? = null
 
     fun remembered(): Map<String, String> = prefs.advancedMemory
 
@@ -131,9 +135,13 @@ class StartupMemory(
 
     /** Restores every remembered setting. Waits for the car service, retries, and checks the car's reply. */
     fun restoreAll(reason: String) {
+        val generation = ++restoreGeneration
+        recheckJob?.cancel()
+        recheckJob = null
         // Remembered settings belong to the Controls tab. They stay saved while it's off, but nothing is written to the car.
         if (!prefs.tabOn(com.sharkhome.launcher.settings.AppTab.CONTROLS)) return
         scope.launch(Dispatchers.IO) {
+            var firstPassRan = false
             lock.withLock {
               try {
                 // Older versions could remember the Android equaliser or ESC here. Equaliser never reached the car's
@@ -156,18 +164,20 @@ class StartupMemory(
                 vehicle.pollOnce()
                 // The app restarting by itself in the middle of a drive is not a start-up: leave the driver's settings alone.
                 val gear = vehicle.labelFor("vehicle.gear", vehicle.readings.value["vehicle.gear"]?.raw)
-                if (reason == "start" && gear != null && gear != "P") {
-                    android.util.Log.e("SharkCar", "startup memory: app restarted in $gear, nothing restored")
+                if (StartupMemoryLogic.skipForGear(reason, gear)) {
+                    logMemory("startup memory: app restarted in $gear, nothing restored")
                     return@withLock
                 }
+                logMemory("startup memory: restore pass reason=$reason")
                 for (key in wanted.keys) {
                     // Read again: the driver may have changed or unticked it while the ones before it were being restored.
                     val label = prefs.advancedMemory[key] ?: continue
                     val stillWanted = { prefs.advancedMemory[key] == label }
                     val result = if (SeatMemory.isSeatKey(key)) restoreSeat(key, label, stillWanted)
-                    else restoreOne(key, label, stillWanted)
+                    else restoreOne(key, label, stillWanted, forceWrite = StartupMemoryLogic.alwaysWrite(reason, key))
                     _results.value = _results.value + (key to result)
                 }
+                firstPassRan = true
                 _lastRun.value = "Last restore: $reason, ${SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date()).lowercase(Locale.getDefault())}"
               } catch (c: kotlinx.coroutines.CancellationException) {
                 throw c
@@ -177,7 +187,59 @@ class StartupMemory(
                 _running.value = false
               }
             }
+            if (generation == restoreGeneration && StartupMemoryLogic.shouldRecheck(reason, firstPassRan)) {
+                scheduleRecheck(reason, generation)
+            }
         }
+    }
+
+    /** One re-read 20 s after a start-up restore. Not ongoing enforcement. */
+    private fun scheduleRecheck(reason: String, generation: Int) {
+        recheckJob?.cancel()
+        recheckJob = scope.launch(Dispatchers.IO) {
+            delay(StartupMemoryLogic.RECHECK_DELAY_MS)
+            if (generation != restoreGeneration) return@launch
+            recheckOnce(reason, generation)
+        }
+    }
+
+    private suspend fun recheckOnce(reason: String, generation: Int) {
+        if (generation != restoreGeneration) return
+        if (!prefs.tabOn(com.sharkhome.launcher.settings.AppTab.CONTROLS)) {
+            logMemory("startup memory: 20s re-check skipped (Controls tab off)")
+            return
+        }
+        lock.withLock {
+            if (generation != restoreGeneration) return
+            _running.value = true
+            try {
+                vehicle.pollOnce()
+                logMemory("startup memory: 20s re-check ($reason)")
+                val wanted = prefs.advancedMemory - SOUND_EQ - "chassis.stability"
+                for ((key, label) in wanted) {
+                    if (generation != restoreGeneration) return
+                    if (key !in StartupMemoryLogic.BYD_RESET_ADAS) continue
+                    val stillWanted = { prefs.advancedMemory[key] == label }
+                    if (!stillWanted()) {
+                        logMemory("startup memory: 20s re-check $key skipped (changed by you during start-up)")
+                        continue
+                    }
+                    val current = vehicle.readings.value[key]
+                    val now = vehicle.labelFor(key, current?.raw)
+                    logMemory("startup memory: 20s re-check $key read ${now ?: current?.raw ?: "—"} remembered $label")
+                    if (!StartupMemoryLogic.recheckNeedsWrite(now, label)) continue
+                    val result = restoreOne(key, label, stillWanted, forceWrite = true, recheck = true)
+                    _results.value = _results.value + (key to result)
+                }
+            } finally {
+                _running.value = false
+            }
+        }
+    }
+
+    private fun logMemory(line: String) {
+        android.util.Log.e("SharkCar", line)
+        adasLog?.invoke(line)
     }
 
     /**
@@ -187,6 +249,9 @@ class StartupMemory(
      * before SharkOS-CE first touched it. Settings with neither are left as they are.
      */
     fun restoreBydDefaults(onDone: (ok: Int, failed: List<String>) -> Unit) {
+        restoreGeneration++
+        recheckJob?.cancel()
+        recheckJob = null
         scope.launch(Dispatchers.IO) {
             lock.withLock {
                 _running.value = true
@@ -229,16 +294,35 @@ class StartupMemory(
         }
     }
 
-    private suspend fun restoreOne(key: String, label: String, stillWanted: () -> Boolean = { true }): Result {
+    private suspend fun restoreOne(
+        key: String,
+        label: String,
+        stillWanted: () -> Boolean = { true },
+        forceWrite: Boolean = false,
+        recheck: Boolean = false,
+    ): Result {
         val now = System.currentTimeMillis()
         repeat(5) { attempt ->
             if (!stillWanted()) return Result(key, true, "Changed by you during start-up", now)
             val current = vehicle.readings.value[key]
-            if (current?.raw != null && vehicle.labelFor(key, current.raw) == label) {
+            val currentLabel = vehicle.labelFor(key, current?.raw)
+            val matches = current?.raw != null && currentLabel == label
+            if (matches && !(forceWrite && attempt == 0)) {
                 return Result(key, true, if (attempt == 0) "Already $label" else "Restored to $label", now)
             }
+            logMemory("startup memory: $key read ${currentLabel ?: current?.raw ?: "—"}, writing $label${if (recheck) " (20s re-check)" else if (forceWrite) " (startup always-write)" else ""}")
             val res = vehicle.writeLabel(key, label)
-            if (res.confirmed) return Result(key, true, "Restored to $label", now)
+            vehicle.pollOnce()
+            val after = vehicle.labelFor(key, vehicle.readings.value[key]?.raw)
+            logMemory("startup memory: $key after write read ${after ?: "—"} confirmed=${res.confirmed}")
+            if (res.confirmed || after == label) {
+                val msg = when {
+                    recheck -> StartupMemoryLogic.recheckStatus(label)
+                    forceWrite -> StartupMemoryLogic.firstPassStatus(label)
+                    else -> "Restored to $label"
+                }
+                return Result(key, true, msg, now)
+            }
             delay(3000)
             vehicle.pollOnce()
         }
