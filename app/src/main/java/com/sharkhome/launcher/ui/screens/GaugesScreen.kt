@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -275,12 +276,13 @@ fun GaugesScreen() {
                                 val curVal = item.read(car, motion)
                                 val ev = engineRpmValueLabel(item, car)
                                 Txt(
-                                    when {
-                                        ev != null -> ev
+                                    if (item.id == "engine_rpm") {
+                                        EngineRpmLook.pickerText(ev != null, curVal?.fmt(item.decimals), item.unit)
+                                    } else when {
                                         curVal != null -> "${curVal.fmt(item.decimals)} ${item.unit}"
                                         else -> "— ${item.unit}"
                                     },
-                                    13,
+                                    EngineRpmLook.PICKER_SIZE,
                                     color = EngineRpmLook.labelColor(ev != null, accent, C.Text2),
                                 )
                             }
@@ -345,12 +347,14 @@ internal fun HeroGauge(def: GaugeDef, value: Double?, color: Color, modifier: Mo
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Txt(
-                    valueLabel ?: value.fmt(def.decimals),
-                    if (valueLabel != null) 96 else 120,
+                    if (def.id == "engine_rpm") EngineRpmLook.readingText(valueLabel != null, value.fmt(def.decimals))
+                    else value.fmt(def.decimals),
+                    EngineRpmLook.HERO_SIZE,
                     FontWeight.Light,
-                    color = EngineRpmLook.labelColor(valueLabel != null, LocalAccent.current, C.Text),
+                    color = if (def.id == "engine_rpm") EngineRpmLook.labelColor(valueLabel != null, LocalAccent.current, C.Text) else C.Text,
+                    align = if (def.id == "engine_rpm") TextAlign.Center else null,
                 )
-                Txt(if (valueLabel != null) "" else def.unit, 24, color = C.Text2)
+                Txt(def.unit, 24, color = C.Text2)
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 40.dp)) {
@@ -372,12 +376,20 @@ internal fun BarGaugeRow(def: GaugeDef, value: Double?, color: Color, modifier: 
                 Txt(def.label, 20, FontWeight.Medium, C.Text2)
                 Txt(def.unit, 16, color = C.Text2)
             }
-            Txt(
-                valueLabel ?: value.fmt(def.decimals),
-                if (valueLabel != null) 44 else 52,
-                FontWeight.Light,
-                color = EngineRpmLook.labelColor(valueLabel != null, LocalAccent.current, C.Text),
-            )
+            if (def.id == "engine_rpm") {
+                Box(Modifier.width(148.dp), contentAlignment = Alignment.CenterEnd) {
+                    Txt(
+                        EngineRpmLook.readingText(valueLabel != null, value.fmt(def.decimals)),
+                        EngineRpmLook.BAR_SIZE,
+                        FontWeight.Light,
+                        color = EngineRpmLook.labelColor(valueLabel != null, LocalAccent.current, C.Text),
+                        modifier = Modifier.fillMaxWidth(),
+                        align = TextAlign.End,
+                    )
+                }
+            } else {
+                Txt(value.fmt(def.decimals), EngineRpmLook.BAR_SIZE, FontWeight.Light, color = C.Text)
+            }
         }
         val f = value?.let { ((it - def.min) / (def.max - def.min)).coerceIn(0.0, 1.0).toFloat() }
         Box(Modifier.fillMaxWidth().height(6.dp).clip(Radius4).background(C.Raised)) {

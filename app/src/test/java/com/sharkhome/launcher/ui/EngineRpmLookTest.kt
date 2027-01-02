@@ -61,6 +61,19 @@ class EngineRpmLookTest {
     }
 
     @Test
+    fun evAndRpmShareTheSameReadingSlotAndPickerUnit() {
+        assertEquals("EV", EngineRpmLook.readingText(true, "0"))
+        assertEquals("0", EngineRpmLook.readingText(false, "0"))
+        assertEquals("1800", EngineRpmLook.readingText(false, "1800"))
+        assertEquals("EV rpm", EngineRpmLook.pickerText(true, "0", "rpm"))
+        assertEquals("0 rpm", EngineRpmLook.pickerText(false, "0", "rpm"))
+        assertEquals("— rpm", EngineRpmLook.pickerText(false, null, "rpm"))
+        assertEquals(120, EngineRpmLook.HERO_SIZE)
+        assertEquals(52, EngineRpmLook.BAR_SIZE)
+        assertEquals(13, EngineRpmLook.PICKER_SIZE)
+    }
+
+    @Test
     fun debounceHoldsTheLabelAcrossAShortFlicker() {
         val d = EvLabelDebounce(holdMs = 450L)
         assertFalse(d.update(false, 0L))
