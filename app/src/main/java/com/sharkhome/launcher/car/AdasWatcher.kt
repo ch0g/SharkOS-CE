@@ -31,6 +31,7 @@ class AdasWatcher(
     private val bydAuto: BydAutoBackend,
     private val settings: DmsSettingsClient,
     private val dms: DmsController,
+    private val lane: LaneController,
 ) {
     data class Live(val name: String, val value: String, val source: String)
 
@@ -201,6 +202,8 @@ class AdasWatcher(
 
     private fun dumpSnapshot(reason: String) {
         emit("snapshot $reason")
+        emit(dms.pathNote())
+        emit(lane.pathNote())
         val values = readAll()
         _live.value = values.map { Live(it.first, it.second, it.third) }
         for ((name, value, source) in values) {

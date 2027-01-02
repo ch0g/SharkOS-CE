@@ -2325,7 +2325,7 @@
       }
     },
     "advanced.laneAssist": {
-      "_note": "BydCarSettings ActiveSafeViewModel: getLaneAssistType reads 0 = off, 1 = warning, 2 = prevention, 3 = all (on). Writing uses BYD CAN command codes: setLaneAssistType(1) = off, setLaneAssistType(4) = all (on), setLaneAssistType(5) = prevention, setLaneAssistType(2) = warning. This follows BYD Settings' ActiveSafeViewModel. Not checked on the car.",
+      "_note": "Owner-verified 2 Jan 2027 on firmware SOC_260811_S. BYD drop-down lane off/on: getLaneAssistType 3->0 / 0->3 (caradapter + DiPilot) AND BYDAutoDiPilotDevice.getEmergencyLaneAssistance32FState 1->0 / 0->1. SharkOS v0.7.13 setLaneAssistType[1.0] -> type 0 and setLaneAssistType[4.0] -> type 3 (confirmed) but left ELKA 32F at 1. From v0.7.14 the lane tile still writes setLaneAssistType 1/4, then setEmergencyLaneAssistanceState (DiPilot method list: SharkHub probe 2026-09-28; DiLink 5 write 1=off, 2=on) and reads back the 32F getter. getLaneAssistType reads 0 = off, 1 = warning, 2 = prevention, 3 = all (on).",
       "read": [
         {
           "caradapter": "assist",
@@ -2745,7 +2745,7 @@
       "confirmMs": 7000
     },
     "advanced.driverMonitoring": {
-      "_note": "Master read getDmsSwitchStatus: 1 = on, 2 = off. SharkOS writes every sub-switch (fatigue, attention/distraction, driver-status warning if present, then master when turning off). Prefers IDmsSettingsService (0 = off, 1 = on) when that service binds; otherwise DiPilot then caradapter (1 = on, 2 = off). Combined tile is off only when every readable sub-switch is off.",
+      "_note": "Owner-verified 2 Jan 2027 on firmware SOC_260811_S. BYD drop-down DMS off/on: the only value that changes is settings.IDmsSettingsService MASTER (1->0, 0->1). Fatigue and attention stay 1. DiPilot/caradapter getDmsSwitchStatus stays 1 and does not track the real setting. SharkOS v0.7.13 wrote fatigue/attention/driver_status as well; driver_status getter always reads 0 so the tile showed partial after ON. From v0.7.14 the tile writes and reads ONLY IDmsSettingsService MASTER (0=off, 1=on). Fallback to DiPilot setDmsSwitchStatus only if the settings service cannot bind (logged). First SharkOS DMS ON restores fatigue and attention to 1 if v0.7.13 left them at 0.",
       "read": [
         {
           "caradapter": "assist",

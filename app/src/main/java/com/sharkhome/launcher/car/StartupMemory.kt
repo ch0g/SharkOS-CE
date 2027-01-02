@@ -49,8 +49,7 @@ class StartupMemory(
     /** Notes the car's current value of [key] as its "before SharkOS-CE" value, the first time only. */
     private fun noteOriginal(key: String) {
         if (key in prefs.bydOriginals) return
-        val rawLabel = if (SeatMemory.isSeatKey(key)) currentSeatLabel(key) else vehicle.labelFor(key, vehicle.readings.value[key]?.raw) ?: return
-        val label = if (key == DmsLogic.KEY && rawLabel == "partial") "on" else rawLabel
+        val label = if (SeatMemory.isSeatKey(key)) currentSeatLabel(key) else vehicle.labelFor(key, vehicle.readings.value[key]?.raw) ?: return
         prefs.bydOriginals = prefs.bydOriginals + (key to label)
     }
 
@@ -68,8 +67,7 @@ class StartupMemory(
         } else if (SeatMemory.isSeatKey(key)) {
             m[key] = currentSeatLabel(key)
         } else {
-            // Partial DMS (some sub-switches still on) is remembered as on, so a later restore does not store "partial".
-            m[key] = if (key == DmsLogic.KEY && now == "partial") "on" else now!!
+            m[key] = now!!
         }
         prefs.advancedMemory = m
         return true

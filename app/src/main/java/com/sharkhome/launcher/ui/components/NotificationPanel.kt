@@ -73,24 +73,20 @@ private fun openSettings(ctx: Context, vararg actions: String) {
 }
 
 @Composable
-private fun PanelTile(icon: Ic, label: String, on: Boolean, modifier: Modifier = Modifier, partial: Boolean = false, onClick: () -> Unit) {
+private fun PanelTile(icon: Ic, label: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val accent = LocalAccent.current
     val fg = if (on) C.OnAccent else C.Ink
-    val fill = when {
-        on -> accent
-        partial -> C.Warn
-        else -> C.SurfaceCard
-    }
+    val fill = if (on) accent else C.SurfaceCard
     Column(
         modifier.height(104.dp).clip(Radius4)
             .background(fill)
-            .border(1.dp, if (on) accent else if (partial) C.Warn else C.Line, Radius4)
+            .border(1.dp, if (on) accent else C.Line, Radius4)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         DsIcon(icon, if (on) fg else C.InkSecondary, 30.dp)
-        T(if (partial) "$label · part" else label, 17, FontWeight.SemiBold, fg, maxLines = 1)
+        T(label, 17, FontWeight.SemiBold, fg, maxLines = 1)
     }
 }
 
@@ -173,8 +169,7 @@ fun NotificationPanel(open: Boolean, car: Car, onClose: () -> Unit) {
                     carTiles.chunked(tilesPerRow).forEach { row ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             row.forEach { t ->
-                                val partial = t.key == "advanced.driverMonitoring" && car.label(t.key) == "partial"
-                                PanelTile(t.icon, t.label, t.isOn(car), Modifier.weight(1f), partial = partial) { com.sharkhome.launcher.ui.screens.tapQuickTile(t, car, ctx) }
+                                PanelTile(t.icon, t.label, t.isOn(car), Modifier.weight(1f)) { com.sharkhome.launcher.ui.screens.tapQuickTile(t, car, ctx) }
                             }
                             repeat(tilesPerRow - row.size) { Box(Modifier.weight(1f)) }
                         }

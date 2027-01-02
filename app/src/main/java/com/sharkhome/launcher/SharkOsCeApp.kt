@@ -55,14 +55,18 @@ class AppContainer(val app: Application) {
     val dmsSettings = com.sharkhome.launcher.car.DmsSettingsClient(app)
     lateinit var adasWatcher: com.sharkhome.launcher.car.AdasWatcher
         private set
-    val dms = com.sharkhome.launcher.car.DmsController(carAdapter, bydAuto, dmsSettings) { line ->
+    val dms = com.sharkhome.launcher.car.DmsController(carAdapter, bydAuto, dmsSettings, prefs) { line ->
+        android.util.Log.e(com.sharkhome.launcher.car.AdasWatcher.TAG, line)
+        if (this::adasWatcher.isInitialized) adasWatcher.appendIfOn(line)
+    }
+    val lane = com.sharkhome.launcher.car.LaneController(carAdapter, bydAuto) { line ->
         android.util.Log.e(com.sharkhome.launcher.car.AdasWatcher.TAG, line)
         if (this::adasWatcher.isInitialized) adasWatcher.appendIfOn(line)
     }
     val vehicle: VehicleRepository
     init {
-        adasWatcher = com.sharkhome.launcher.car.AdasWatcher(app, scope, prefs, carAdapter, bydAuto, dmsSettings, dms)
-        vehicle = VehicleRepository(app, scope, codes, carAdapter, bydAuto, prefs, dms, adasWatcher)
+        adasWatcher = com.sharkhome.launcher.car.AdasWatcher(app, scope, prefs, carAdapter, bydAuto, dmsSettings, dms, lane)
+        vehicle = VehicleRepository(app, scope, codes, carAdapter, bydAuto, prefs, dms, adasWatcher, lane)
     }
 
     /** Reloads shark6_codes.json (external override file if present, else built-in asset) and re-polls live values. */
