@@ -83,6 +83,64 @@ class CarPlayNowPlayingLogicTest {
     }
 
     @Test
+    fun fillingInAlbumOrArtistIsNotATrackChange() {
+        assertFalse(
+            CarPlayNowPlayingLogic.trackIdentityChanged(
+                prevTitle = "Same Song", prevArtist = "", prevAlbum = "",
+                title = "Same Song", artist = "Same Artist", album = "Same Album",
+            ),
+        )
+        assertEquals(
+            "old-art",
+            CarPlayNowPlayingLogic.artworkAfterUpdate(
+                identityChanged = false,
+                hasNewArtwork = false,
+                decoded = null,
+                previous = "old-art",
+            ),
+        )
+    }
+
+    @Test
+    fun failedDecodeOnSameTrackKeepsPreviousArtwork() {
+        assertEquals(
+            "old-art",
+            CarPlayNowPlayingLogic.artworkAfterUpdate(
+                identityChanged = false,
+                hasNewArtwork = true,
+                decoded = null,
+                previous = "old-art",
+            ),
+        )
+    }
+
+    @Test
+    fun publishedCardKeepsArtForSameTrackUntilStopOrSkip() {
+        assertEquals(
+            "cover",
+            CarPlayNowPlayingLogic.publishedArtAfterUpdate(
+                prevTitle = "Song", prevArtist = "Artist", prevArt = "cover",
+                title = "Song", artist = "Artist", art = null,
+                stopped = false,
+            ),
+        )
+        assertNull(
+            CarPlayNowPlayingLogic.publishedArtAfterUpdate(
+                prevTitle = "Song", prevArtist = "Artist", prevArt = "cover",
+                title = "Other", artist = "Artist", art = null,
+                stopped = false,
+            ),
+        )
+        assertNull(
+            CarPlayNowPlayingLogic.publishedArtAfterUpdate(
+                prevTitle = "Song", prevArtist = "Artist", prevArt = "cover",
+                title = "Song", artist = "Artist", art = null,
+                stopped = true,
+            ),
+        )
+    }
+
+    @Test
     fun sameTrackProgressUpdateKeepsArtwork() {
         assertFalse(
             CarPlayNowPlayingLogic.trackIdentityChanged(

@@ -81,6 +81,7 @@ import com.sharkhome.launcher.media.MediaLaunch
 import com.sharkhome.launcher.media.NowPlaying
 import com.sharkhome.launcher.ui.C
 import com.sharkhome.launcher.ui.ClimateLook
+import com.sharkhome.launcher.ui.DriveModeLook
 import com.sharkhome.launcher.ui.DriveSpeedLook
 import com.sharkhome.launcher.ui.LocalAccent
 import com.sharkhome.launcher.ui.SeatLook
@@ -318,7 +319,11 @@ internal fun DrivingCard(car: Car, speed: Double?, modifier: Modifier = Modifier
     prefsTick()
     val speedOnRight = DriveSpeedLook.speedOnRight(LocalContext.current.container.prefs.driveSpeedPosition)
     val kw = car.n("vehicle.powerKw")
-    DCard(modifier) {
+    val mode = car.label("drive.mode")
+    val modeText = DriveModeLook.pillText(mode)
+    val modeColor = DriveModeLook.color(mode, LocalAccent.current)
+    Box(modifier) {
+    DCard(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
             if (speedOnRight) {
                 DriveRangeReadout(car, alignEnd = false)
@@ -343,6 +348,18 @@ internal fun DrivingCard(car: Car, speed: Double?, modifier: Modifier = Modifier
             BarStat("Fuel", car.n("vehicle.fuelPct"), Modifier.weight(1f))
         }
         AverageRow(car)
+    }
+    if (modeText != null && modeColor != null) {
+        Box(
+            Modifier.align(if (DriveModeLook.pillOnRight(speedOnRight)) Alignment.TopEnd else Alignment.TopStart)
+                .padding(12.dp)
+                .clip(Radius4)
+                .background(modeColor.copy(alpha = 0.15f))
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+        ) {
+            T(modeText, 14, FontWeight.Bold, color = modeColor)
+        }
+    }
     }
 }
 
