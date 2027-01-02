@@ -1872,7 +1872,20 @@ class MediaRepository(private val ctx: Context, private val scope: CoroutineScop
                         runCatching { BitmapFactory.decodeFile(artPath) }.getOrNull()
                     else -> null
                 }
+                val previousArt = cpArt
                 cpArt = CarPlayNowPlayingLogic.artworkAfterUpdate(identityChanged, hasArtwork, decoded, cpArt)
+                if (cpArt !== previousArt) {
+                    val reason = when {
+                        cpArt != null && previousArt == null -> "set"
+                        cpArt != null -> "replaced"
+                        identityChanged -> "cleared-track-change"
+                        hasArtwork -> "cleared-decode-failed"
+                        else -> "cleared"
+                    }
+                    Log.i(TAG, "art source: $reason callback=$callback title=${title.ifEmpty { cpTitle }} hasArtwork=$hasArtwork identityChanged=$identityChanged")
+                } else if (!hasArtwork && previousArt != null) {
+                    Log.i(TAG, "art source: kept callback=$callback title=${title.ifEmpty { cpTitle }} identityChanged=$identityChanged")
+                }
             }
             Log.i(
                 TAG,
@@ -2074,7 +2087,7 @@ class MediaRepository(private val ctx: Context, private val scope: CoroutineScop
         val cp = buildCpNowPlaying()
         val mc = buildControllerNowPlaying()
 
-        _nowPlaying.value = when {
+        val chosen = when {
             // 1. Any source actively playing takes priority
             aa?.playing == true -> aa
             cp?.playing == true -> cp
@@ -2092,6 +2105,25 @@ class MediaRepository(private val ctx: Context, private val scope: CoroutineScop
             // 5. Fallback to idle MediaController or null
             else -> mc
         }
+        _nowPlaying.value = keepArtForSameTrack(_nowPlaying.value, chosen)
+    }
+
+    /** A later MediaSession or CarPlay update for the same track must not drop a cover we already showed. */
+    private fun keepArtForSameTrack(prev: NowPlaying?, next: NowPlaying?): NowPlaying? {
+        if (next == null) return null
+        val kept = CarPlayNowPlayingLogic.publishedArtAfterUpdate(
+            prevTitle = prev?.title,
+            prevArtist = prev?.artist,
+            prevArt = prev?.art,
+            title = next.title,
+            artist = next.artist,
+            art = next.art,
+            stopped = next.title == "Nothing playing",
+        )
+        if (kept !== next.art) {
+            Log.i(TAG, "art source: ${if (kept != null) "kept-published" else "cleared-published"} pkg=${next.pkg} title=${next.title} playing=${next.playing}")
+        }
+        return if (kept === next.art) next else next.copy(art = kept)
     }
 
     fun playPause() {

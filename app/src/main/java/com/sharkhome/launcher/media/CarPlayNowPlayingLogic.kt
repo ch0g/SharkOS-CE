@@ -33,8 +33,11 @@ object CarPlayNowPlayingLogic {
     ): Boolean = !reportedConnected && !alreadyCleared && shouldClearAfterMisses(consecutiveMisses, required)
 
     /**
-     * True when title, artist, or album identifies a different track. Empty fields in the new
-     * payload keep the previous value, matching CarPlay progress/state updates that omit metadata.
+     * True when title, artist, or album identifies a different track.
+     *
+     * Empty fields in the new payload keep the previous value. Filling in a previously empty
+     * artist or album is metadata for the same track, not a skip: CarPlay often sends title+art
+     * first, then a later callback with album/artist and no cover.
      */
     fun trackIdentityChanged(
         prevTitle: String,
@@ -43,18 +46,18 @@ object CarPlayNowPlayingLogic {
         title: String,
         artist: String,
         album: String,
-    ): Boolean {
-        val nextTitle = title.ifEmpty { prevTitle }
-        val nextArtist = artist.ifEmpty { prevArtist }
-        val nextAlbum = album.ifEmpty { prevAlbum }
-        return nextTitle != prevTitle || nextArtist != prevArtist || nextAlbum != prevAlbum
-    }
+    ): Boolean = fieldChanged(prevTitle, title) || fieldChanged(prevArtist, artist) || fieldChanged(prevAlbum, album)
+
+    /** A non-empty incoming value that disagrees with a non-empty previous value. */
+    fun fieldChanged(prev: String, next: String): Boolean =
+        next.isNotEmpty() && prev.isNotEmpty() && next != prev
 
     /**
      * Artwork to keep after a now-playing update.
      *
-     * New artwork always wins. A same-track progress/state update with no artwork keeps [previous].
-     * A track change with no artwork clears the previous cover so the old album art cannot linger.
+     * New decoded artwork always wins. A same-track update with no artwork, or with artwork
+     * that failed to decode, keeps [previous]. A track change with no usable artwork clears
+     * the previous cover so the old album art cannot linger.
      */
     fun <T> artworkAfterUpdate(
         identityChanged: Boolean,
@@ -62,9 +65,32 @@ object CarPlayNowPlayingLogic {
         decoded: T?,
         previous: T?,
     ): T? = when {
-        hasNewArtwork -> decoded
+        hasNewArtwork && decoded != null -> decoded
         identityChanged -> null
         else -> previous
+    }
+
+    /**
+     * Keep the last cover on the published now-playing card when a later source update for the
+     * same title/artist has no art. Clear only when the track changes or playback stops.
+     */
+    fun <T> publishedArtAfterUpdate(
+        prevTitle: String?,
+        prevArtist: String?,
+        prevArt: T?,
+        title: String,
+        artist: String,
+        art: T?,
+        stopped: Boolean,
+    ): T? {
+        if (art != null) return art
+        if (stopped) return null
+        if (prevArt == null) return null
+        val sameTrack = !trackIdentityChanged(
+            prevTitle.orEmpty(), prevArtist.orEmpty(), "",
+            title, artist, "",
+        )
+        return if (sameTrack) prevArt else null
     }
 
     /**
