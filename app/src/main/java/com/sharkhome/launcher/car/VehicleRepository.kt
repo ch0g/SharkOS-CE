@@ -44,6 +44,7 @@ class VehicleRepository(
     private val prefs: Prefs,
     private val dms: DmsController? = null,
     private val adasWatcher: AdasWatcher? = null,
+    private val lane: LaneController? = null,
 ) {
     private val _readings = MutableStateFlow<Map<String, Reading>>(emptyMap())
     val readings: StateFlow<Map<String, Reading>> = _readings
@@ -347,6 +348,19 @@ class VehicleRepository(
             }
             val res = dms.write(wantOn)
             val back = dms.reading()
+            writtenAt[key] = System.currentTimeMillis()
+            writeHoldUntil.remove(key)
+            _readings.update { it + (key to back) }
+            adasWatcher?.afterWrite(key, label)
+            return res.also { _lastWrite.value = it }
+        }
+        if (key == LaneLogic.KEY && lane != null) {
+            if (label != "on" && label != "off") {
+                return WriteResult(key, false, false, "No code known for \"$label\" yet").also { _lastWrite.value = it }
+            }
+            val res = lane.write(label == "on")
+            val sig = codes.signals[key]
+            val back = if (sig != null) read(sig) else Reading(key, null, null, null, "Unknown signal $key")
             writtenAt[key] = System.currentTimeMillis()
             writeHoldUntil.remove(key)
             _readings.update { it + (key to back) }

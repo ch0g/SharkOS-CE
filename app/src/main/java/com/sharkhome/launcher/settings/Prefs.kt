@@ -370,6 +370,22 @@ class Prefs(ctx: Context) : com.sharkhome.launcher.homeassistant.HaTabStorage {
         get() = sp.getBoolean("adasWatcher", false)
         set(v) = edit { putBoolean("adasWatcher", v) }
 
+    /**
+     * Diagnostics: also poll every zero-arg int/boolean getter on DiPilot and ADAS devices.
+     * Off unless the owner turns it on. Change-only, same log caps as the named watcher list.
+     */
+    var adasWatchAll: Boolean
+        get() = sp.getBoolean("adasWatchAll", false)
+        set(v) = edit { putBoolean("adasWatchAll", v) }
+
+    /**
+     * After v0.7.13, fatigue/attention may have been left at 0. The first SharkOS DMS ON restores
+     * them to 1, then this stays true so later ON writes only MASTER, matching BYD's button.
+     */
+    var dmsSubSwitchRepairDone: Boolean
+        get() = sp.getBoolean("dmsSubSwitchRepairDone", false)
+        set(v) = edit { putBoolean("dmsSubSwitchRepairDone", v) }
+
     /** Full-screen immersive mode to hide BYD's bottom system navigation bar. */
     var fullScreenMode: Boolean
         get() = sp.getBoolean("fullScreenMode", false) // off by default: BYD's dock (with its rotate button) stays reachable (GitHub #5)

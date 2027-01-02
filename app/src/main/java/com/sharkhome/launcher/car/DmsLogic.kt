@@ -1,28 +1,26 @@
 package com.sharkhome.launcher.car
 
 /**
- * Driver-monitoring (DMS) switch order and combined on/off/partial state.
+ * Driver-monitoring (DMS) tile state.
  *
- * BYD's Cabin Perception page treats DMS as a master plus fatigue and attention/distraction
- * sub-switches. Other DiLink 5 apps write fatigue, then attention, then master when turning
- * everything off, and master first when turning monitoring back on so the sub-switches are
- * accepted. Driver-status warning is written with the sub-switches when the firmware has it.
+ * Owner-verified on Shark 6 firmware SOC_260811_S (2 Jan 2027): BYD's drop-down DMS button
+ * writes only IDmsSettingsService MASTER (1 = on, 0 = off). Fatigue and attention stay 1.
+ * DiPilot / caradapter getDmsSwitchStatus stays 1 and does not track the real setting.
  *
- * DiPilot / caradapter use 1 = on, 2 = off (0 = not ready). IDmsSettingsService uses 0 = off, 1 = on.
+ * SharkOS therefore writes and reads MASTER only. The DiPilot path is a fallback when the
+ * settings service cannot bind. Combined "partial" is unused: the tile follows MASTER.
  */
 object DmsLogic {
     const val KEY = "advanced.driverMonitoring"
 
     enum class Switch { FATIGUE, ATTENTION, DRIVER_STATUS, MASTER }
 
-    enum class Combined { ON, OFF, PARTIAL, UNKNOWN }
+    enum class Combined { ON, OFF, UNKNOWN }
 
     enum class Encoding { DIPILOT, SETTINGS }
 
-    /** Off: sub-switches then master. On: master then sub-switches. */
-    fun writeOrder(wantOn: Boolean): List<Switch> =
-        if (wantOn) listOf(Switch.MASTER, Switch.FATIGUE, Switch.ATTENTION, Switch.DRIVER_STATUS)
-        else listOf(Switch.FATIGUE, Switch.ATTENTION, Switch.DRIVER_STATUS, Switch.MASTER)
+    /** BYD's drop-down button writes MASTER only, on and off. */
+    fun writeOrder(wantOn: Boolean): List<Switch> = listOf(Switch.MASTER)
 
     fun writeValue(wantOn: Boolean, encoding: Encoding): Int = when (encoding) {
         Encoding.DIPILOT -> if (wantOn) 1 else 2
@@ -45,26 +43,21 @@ object DmsLogic {
         }
     }
 
-    /**
-     * Combined tile state. Off only when every readable switch is off. Partial when some
-     * readable switches disagree. Unknown when nothing readable answered.
-     */
+    /** Tile state follows MASTER only. Unknown when MASTER did not answer. */
     fun combined(states: Map<Switch, Boolean?>): Combined {
-        val known = Switch.entries.mapNotNull { states[it] }
-        if (known.isEmpty()) return Combined.UNKNOWN
-        val anyOn = known.any { it }
-        val anyOff = known.any { !it }
-        return when {
-            anyOn && anyOff -> Combined.PARTIAL
-            anyOn -> Combined.ON
-            else -> Combined.OFF
-        }
+        val master = states[Switch.MASTER] ?: return Combined.UNKNOWN
+        return if (master) Combined.ON else Combined.OFF
+    }
+
+    fun combinedFromMaster(on: Boolean?): Combined = when (on) {
+        true -> Combined.ON
+        false -> Combined.OFF
+        null -> Combined.UNKNOWN
     }
 
     fun label(state: Combined): String? = when (state) {
         Combined.ON -> "on"
         Combined.OFF -> "off"
-        Combined.PARTIAL -> "partial"
         Combined.UNKNOWN -> null
     }
 
@@ -72,19 +65,23 @@ object DmsLogic {
     fun rawFor(state: Combined): Double? = when (state) {
         Combined.ON -> 1.0
         Combined.OFF -> 2.0
-        Combined.PARTIAL -> 3.0
         Combined.UNKNOWN -> null
     }
 
     fun combinedFromRaw(raw: Double?): Combined = when (raw?.toInt()) {
         1 -> Combined.ON
         2, 0 -> Combined.OFF
-        3 -> Combined.PARTIAL
         else -> Combined.UNKNOWN
     }
 
-    /** Next tile tap: fully on turns off; off or partial tries off again so a leftover warning is cleared. */
     fun nextLabel(current: Combined): String = if (current == Combined.OFF) "on" else "off"
+
+    /**
+     * v0.7.13 wrote fatigue and attention to 0. BYD's own button leaves them at 1.
+     * Repair once on the first SharkOS DMS ON after this change.
+     */
+    fun needsSubSwitchRepair(fatigue: Int?, attention: Int?): Boolean =
+        fatigue == 0 || attention == 0
 
     fun getters(sw: Switch): List<String> = when (sw) {
         Switch.MASTER -> listOf("getDmsSwitchStatus")

@@ -36,6 +36,20 @@ internal object EngineRpmLook {
     /** EV uses the current accent so it stands out. Normal rpm numbers keep [ink]. */
     fun labelColor(showEv: Boolean, accent: Color, ink: Color): Color =
         if (showEv) accent else ink
+
+    /** Same reading slot for EV and the rpm number; only the glyphs change. */
+    fun readingText(showEv: Boolean, numeric: String): String =
+        if (showEv) EV_LABEL else numeric
+
+    /** Picker line always keeps the unit so EV and 0 rpm share the same layout. */
+    fun pickerText(showEv: Boolean, numeric: String?, unit: String): String {
+        val value = if (showEv) EV_LABEL else (numeric ?: "—")
+        return "$value $unit"
+    }
+
+    const val HERO_SIZE = 120
+    const val BAR_SIZE = 52
+    const val PICKER_SIZE = 13
 }
 
 /** Holds the EV/0 label steady across brief mode or rpm flicker. */
