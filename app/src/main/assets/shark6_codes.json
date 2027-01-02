@@ -2857,6 +2857,75 @@
         ]
       }
     },
+    "advanced.fctb": {
+      "_note": "Front Cross Traffic Braking (FCTB). Owner-verified 2 Jan 2027 on firmware SOC_260811_S: toggling BYD's FCTB switch changed only getFrontTrafficBrakeAlertState on bydauto.dipilot.BYDAutoDiPilotDevice and caradapter.assist: 1 = on, 0 = off (1->0 at 14:22:52 off, 0->1 at 14:23:00 on). FCTA getFrontTrafficCrossAlertState stayed 1. DiLink 5 car menu also treats read 2 as on. WRITE setFrontTrafficBrakeAlertState on DiPilot (SharkHub probe 2026-09-28) with caradapter.assist fallback: 2 = on, 1 = off. That write encoding is DiLink 5 BydCarSettings / Sealion 7 assist (switch_front_lateral_approach_braking) and SharkHub dipilot docs; it is not yet write-verified on this Shark 6. Read and write encodings differ, same pattern as ELKA. Confirmed by read-back. confirmMs 7000 because sibling ADAS switches answer 3-5 s late.",
+      "read": [
+        {
+          "bydauto": "dipilot.BYDAutoDiPilotDevice",
+          "methods": [
+            "getFrontTrafficBrakeAlertState"
+          ]
+        },
+        {
+          "caradapter": "assist",
+          "methods": [
+            "getFrontTrafficBrakeAlertState"
+          ]
+        }
+      ],
+      "writeLabels": {
+        "on": [
+          {
+            "bydauto": "dipilot.BYDAutoDiPilotDevice",
+            "methods": [
+              "setFrontTrafficBrakeAlertState"
+            ],
+            "args": [
+              2
+            ]
+          },
+          {
+            "caradapter": "assist",
+            "methods": [
+              "setFrontTrafficBrakeAlertState"
+            ],
+            "args": [
+              2
+            ]
+          }
+        ],
+        "off": [
+          {
+            "bydauto": "dipilot.BYDAutoDiPilotDevice",
+            "methods": [
+              "setFrontTrafficBrakeAlertState"
+            ],
+            "args": [
+              1
+            ]
+          },
+          {
+            "caradapter": "assist",
+            "methods": [
+              "setFrontTrafficBrakeAlertState"
+            ],
+            "args": [
+              1
+            ]
+          }
+        ]
+      },
+      "labels": {
+        "off": [
+          0
+        ],
+        "on": [
+          1,
+          2
+        ]
+      },
+      "confirmMs": 7000
+    },
     "advanced.dashMap": {
       "_note": "BYD Settings › Vehicle › Instrument › Instrument Navigation Display (OFF / Simple / Full). Read 4 = Full on the car (5 Dec 2026); Settings.Global moet_extension_navi_display_mode mirrors it (1 when OFF, 4 when Full). Writing Settings.Global cluster_view 1 turned it OFF, 4 did not bring it back. Older note: InstrumentFragment index + 1.",
       "read": [

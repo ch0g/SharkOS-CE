@@ -10,8 +10,9 @@ package com.sharkhome.launcher.car
  * - DMS tile state: IDmsSettingsService MASTER (1 = on, 0 = off). DiPilot getDmsSwitchStatus stays 1.
  * - advanced.laneAssist read: getLaneAssistType (0 = off, 1 = warning, 2 = prevention, 3 = all)
  * - ELKA: getEmergencyLaneAssistance32FState (1 = on, 0 = off) follows BYD's lane button.
+ * - FCTB: getFrontTrafficBrakeAlertState (1 = on, 0 = off). FCTA stayed 1 while FCTB was toggled.
  *
- * FCTA/FCTB and sibling getters below are listed for data gathering only; encodings are not yet
+ * Other FCTA and sibling getters below are listed for data gathering only; encodings are not yet
  * confirmed on this Shark 6.
  */
 object AdasSignals {
@@ -69,8 +70,8 @@ object AdasSignals {
 
         g("adas.fcta", "bydauto", "dipilot.BYDAutoDiPilotDevice", listOf("getFrontTrafficCrossAlertState"), false, "reference + DiPilot probe; FCTA"),
         g("adas.fcta", "caradapter", "assist", listOf("getFrontTrafficCrossAlertState"), false, "same name as DiPilot, unverified"),
-        g("adas.fctb", "bydauto", "dipilot.BYDAutoDiPilotDevice", listOf("getFrontTrafficBrakeAlertState"), false, "reference + DiPilot probe; FCTB"),
-        g("adas.fctb", "caradapter", "assist", listOf("getFrontTrafficBrakeAlertState"), false, "same name as DiPilot, unverified"),
+        g("adas.fctb", "bydauto", "dipilot.BYDAutoDiPilotDevice", listOf("getFrontTrafficBrakeAlertState"), true, "owner 2 Jan 2027: 1=on, 0=off; FCTB"),
+        g("adas.fctb", "caradapter", "assist", listOf("getFrontTrafficBrakeAlertState"), true, "owner 2 Jan 2027: 1=on, 0=off; same as DiPilot"),
         g("adas.fctaFault", "bydauto", "dipilot.BYDAutoDiPilotDevice", listOf("getFrontCrossAlarkFault"), false, "DiPilot probe; BYD spelling Alark"),
         g("adas.fctbFault", "bydauto", "dipilot.BYDAutoDiPilotDevice", listOf("getFrontCrossBrakeFault"), false, "DiPilot probe"),
         g("adas.rcta", "bydauto", "dipilot.BYDAutoDiPilotDevice", listOf("getRearTrafficCrossAlertState"), false, "reference + DiPilot probe; RCTA"),

@@ -387,6 +387,7 @@ class StartupMemory(
             Item("advanced.speedLimitTone", "Speed Limit Change Prompt Tone", listOf("off", "on")),
             Item("advanced.driverMonitoring", "Driver Monitoring", listOf("off", "on")),
             Item("advanced.childPresence", "Child Presence Detection", listOf("off", "on"), "Leave this on if children ever travel in the car."),
+            Item("advanced.fctb", "Front Cross Traffic Braking (FCTB)", listOf("off", "on")),
             Item("advanced.dashMap", "Full-screen Dash Map", listOf("Simple", "Full screen")),
         )
 
@@ -421,6 +422,7 @@ class StartupMemory(
             "advanced.speedLimitWarning" to "on",
             "advanced.driverMonitoring" to "on",
             "advanced.childPresence" to "on",
+            "advanced.fctb" to "on",
             SeatMemory.DRIVER to "off",
             SeatMemory.PASSENGER to "off",
         )

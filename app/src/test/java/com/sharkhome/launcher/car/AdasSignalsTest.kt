@@ -12,6 +12,8 @@ class AdasSignalsTest {
         assertTrue("getFrontTrafficBrakeAlertState" in names)
         assertTrue(AdasSignals.ALL.any { it.name == "adas.fcta" })
         assertTrue(AdasSignals.ALL.any { it.name == "adas.fctb" })
+        assertTrue(AdasSignals.ALL.filter { it.name == "adas.fctb" }.all { it.verified })
+        assertTrue(AdasSignals.ALL.filter { it.name == "adas.fctb" }.all { "1=on, 0=off" in it.note })
         assertTrue(AdasSignals.ALL.any { it.name == "adas.rcta" })
         assertTrue(AdasSignals.ALL.any { it.name == "adas.rctb" })
         assertTrue(AdasSignals.ALL.any { it.name == "adas.aeb" })

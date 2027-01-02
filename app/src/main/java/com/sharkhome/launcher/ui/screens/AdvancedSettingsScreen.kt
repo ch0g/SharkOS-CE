@@ -233,7 +233,7 @@ fun AdvancedSettingsScreen(go: (Screen) -> Unit, part: Int = 0) {
                     Txt("Restore BYD defaults", 18, FontWeight.Medium)
                     Txt(
                         done ?: "Use this before you uninstall SharkOS-CE. Clears every Remember tick and turns Driver Monitoring, " +
-                            "Child Presence Detection, Lane Assist and traffic sign warnings back on. Other settings go back to how they were before SharkOS-CE changed them.",
+                            "Child Presence Detection, Lane Assist, Front Cross Traffic Braking and traffic sign warnings back on. Other settings go back to how they were before SharkOS-CE changed them.",
                         15, color = if (confirm) C.Warn else C.Text2, maxLines = 3,
                     )
                 }

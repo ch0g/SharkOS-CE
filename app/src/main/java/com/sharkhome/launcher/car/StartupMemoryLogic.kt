@@ -17,6 +17,7 @@ object StartupMemoryLogic {
         "advanced.speedLimitWarning",
         "advanced.driverMonitoring",
         "advanced.childPresence",
+        "advanced.fctb",
     )
 
     fun isStartupRestore(reason: String): Boolean = reason in STARTUP_REASONS

@@ -22,6 +22,8 @@ class StartupMemoryLogicTest {
         assertFalse(StartupMemoryLogic.alwaysWrite("boot", SeatMemory.DRIVER))
         assertFalse(StartupMemoryLogic.alwaysWrite("start", "advanced.hud"))
         assertFalse(StartupMemoryLogic.alwaysWrite("update", "advanced.childPresence"))
+        assertFalse(StartupMemoryLogic.alwaysWrite("manual", "advanced.fctb"))
+        assertFalse(StartupMemoryLogic.alwaysWrite("update", "advanced.fctb"))
     }
 
     @Test
