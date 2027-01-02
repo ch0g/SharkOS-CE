@@ -38,8 +38,8 @@ android {
         applicationId = "com.sharkhome.launcher"
         minSdk = 29
         targetSdk = 35
-        versionCode = 190
-        versionName = "0.7.15"
+        versionCode = 191
+        versionName = "0.7.16"
         // The Shark 6 head unit is arm64; shipping only that keeps MapLibre's native library from adding ~30 MB.
         ndk { abiFilters += "arm64-v8a" }
         buildConfigField("String", "STADIA_KEY", "\"$stadiaKey\"")
