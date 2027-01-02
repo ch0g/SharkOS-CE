@@ -779,6 +779,7 @@ private fun DiagnosticsAdasView() {
     val c = ctx.container
     val watcher = c.adasWatcher
     val on by watcher.enabled.collectAsState()
+    val watchAll by watcher.watchAll.collectAsState()
     val live by watcher.live.collectAsState()
     val status by watcher.status.collectAsState()
     prefsTick()
@@ -789,11 +790,21 @@ private fun DiagnosticsAdasView() {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Txt("ADAS watcher", 22, FontWeight.Medium)
                     Txt(
-                        "Off by default. When on, SharkOS reads driver-monitor and lane-keeping values every second and logs only changes. Use this to compare BYD's own buttons with SharkOS.",
+                        "Off by default. When on, SharkOS reads driver-monitor, lane-keeping and safety-assist values every second and logs only changes. Use this to compare BYD's own buttons with SharkOS.",
                         14, color = C.Text2, maxLines = 3,
                     )
                 }
                 PillSwitch(on, { watcher.setEnabled(it) })
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Txt("Watch all ADAS getters", 16, FontWeight.Medium)
+                    Txt(
+                        "Off by default. Also polls every zero-arg int/boolean getter on DiPilot and ADAS, still change-only, so a BYD toggle can reveal a getter that is not in the named list.",
+                        13, color = C.Text2, maxLines = 3,
+                    )
+                }
+                PillSwitch(watchAll, { watcher.setWatchAll(it) })
             }
             Txt("Status: $status", 14, color = C.Text2)
             Txt("Working log: ${com.sharkhome.launcher.car.AdasWatchLog.PUBLIC_PATH}", 13, color = C.Text2, maxLines = 2)
@@ -825,7 +836,7 @@ private fun DiagnosticsAdasView() {
         Panel(Modifier.weight(1f).fillMaxWidth(), spacing = 0.dp) {
             Txt("Live values", 18, FontWeight.Medium, modifier = Modifier.padding(bottom = 8.dp))
             if (!on) {
-                Txt("Turn the watcher on to see live driver-monitor and lane-keeping readings.", 14, color = C.Text2)
+                Txt("Turn the watcher on to see live driver-monitor, lane-keeping and safety-assist readings.", 14, color = C.Text2)
             } else if (live.isEmpty()) {
                 Txt("Waiting for the first snapshot…", 14, color = C.Text2)
             } else {

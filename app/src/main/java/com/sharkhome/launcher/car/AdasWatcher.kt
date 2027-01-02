@@ -19,9 +19,10 @@ import kotlinx.coroutines.launch
 import java.io.File
 
 /**
- * Opt-in DMS + lane-keeping watcher. Polls readable getters every 1 s on a background thread and
- * logs only when a value changes. Stops when toggled off, and pauses after the app has been in
- * the background for [BACKGROUND_STOP_MS].
+ * Opt-in DMS, lane-keeping and safety-assist watcher. Polls readable getters every 1 s on a
+ * background thread and logs only when a value changes. Optional watch-all mode also polls every
+ * zero-arg int/boolean getter on DiPilot and ADAS. Stops when toggled off, and pauses after the
+ * app has been in the background for [BACKGROUND_STOP_MS].
  */
 class AdasWatcher(
     private val ctx: Context,
@@ -37,6 +38,9 @@ class AdasWatcher(
 
     private val _enabled = MutableStateFlow(prefs.adasWatcher)
     val enabled: StateFlow<Boolean> = _enabled
+
+    private val _watchAll = MutableStateFlow(prefs.adasWatchAll)
+    val watchAll: StateFlow<Boolean> = _watchAll
 
     private val _live = MutableStateFlow<List<Live>>(emptyList())
     val live: StateFlow<List<Live>> = _live
@@ -61,6 +65,13 @@ class AdasWatcher(
         prefs.adasWatcher = on
         _enabled.value = on
         if (on) start() else stop("toggled off")
+    }
+
+    fun setWatchAll(on: Boolean) {
+        prefs.adasWatchAll = on
+        _watchAll.value = on
+        emit(if (on) "watch all ADAS getters on" else "watch all ADAS getters off")
+        if (_enabled.value && !pausedForBackground) snapshot(if (on) "watch-all on" else "watch-all off")
     }
 
     fun setUiVisible(visible: Boolean) {
@@ -263,7 +274,32 @@ class AdasWatcher(
                 out.add(Triple("dms.device", "no numeric getters", "bydauto.dms.BYDAutoDmsDevice"))
             }
         } ?: out.add(Triple("dms.device", "unavailable", bydAuto.failed()["dms.BYDAutoDmsDevice"] ?: "not loaded"))
+        if (prefs.adasWatchAll) {
+            pollAllGetters(out, "dipilot", bydAuto.target("dipilot.BYDAutoDiPilotDevice"), "bydauto.dipilot.BYDAutoDiPilotDevice")
+            pollAllGetters(out, "adas", bydAuto.target("adas.BYDAutoADASDevice"), "bydauto.adas.BYDAutoADASDevice")
+        }
         return out
+    }
+
+    /** Reflective dump of every zero-arg int/boolean getter. Throws are skipped, not logged. */
+    private fun pollAllGetters(
+        out: MutableList<Triple<String, String, String>>,
+        device: String,
+        target: Any?,
+        sourcePrefix: String,
+    ) {
+        if (target == null) return
+        for (m in Reflect.methodsOf(target)) {
+            if (!AdasWatchAll.isPollable(m)) continue
+            val value = try {
+                val v = Reflect.invoke(target, m.name, emptyList())
+                Reflect.toNumber(v)?.let { n -> if (n == n.toLong().toDouble()) n.toLong().toString() else n.toString() }
+                    ?: (v?.toString() ?: "null")
+            } catch (_: Throwable) {
+                continue
+            }
+            out.add(Triple(AdasWatchAll.label(device, m.name), value, "$sourcePrefix.${m.name}"))
+        }
     }
 
     private fun target(g: AdasSignals.Getter): Any? = when (g.backend) {
